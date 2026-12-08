@@ -1,4 +1,8 @@
-export type Faction = 'player' | 'ai' | 'neutral';
+export type FactionColorId = 'amber' | 'blue' | 'emerald' | 'crimson' | 'violet';
+
+export type AiFactionId = 'ai1' | 'ai2' | 'ai3';
+
+export type Faction = 'player' | 'neutral' | AiFactionId;
 
 export type DifficultyTier = 'Easy' | 'Normal' | 'Hard' | 'Very Hard';
 
@@ -13,24 +17,24 @@ export interface DistrictPoly {
   id: string;
   name: string;
   sectorId: string;
-  rings: Point2D[][]; // outer + holes in normalized canvas coords (0..1000, 0..700)
+  rings: Point2D[][];
   centroid: Point2D;
 }
 
 export interface TerritoryNode {
   id: string;
   name: string;
-  subDistricts: string[]; // official district names belonging to this node/sector
+  subDistricts: string[];
   x: number;
   y: number;
   radius: number;
   owner: Faction;
   troops: number;
   troopFrac: number;
-  cap: number; // native passive cap (65), stacks can go higher via reinforcement
-  prodRate: number; // base troops per second
+  cap: number;
+  prodRate: number;
   isCapital: boolean;
-  neighbors: string[]; // adjacent territory IDs
+  neighbors: string[];
 }
 
 export interface MarchingSquad {
@@ -43,7 +47,7 @@ export interface MarchingSquad {
   startY: number;
   targetX: number;
   targetY: number;
-  progress: number; // 0..1
+  progress: number;
   speedPxPerSec: number;
   totalDist: number;
 }
@@ -69,15 +73,16 @@ export interface StateMapData {
 }
 
 export interface StateLevelConfig {
-  level: number; // 1..28
+  level: number;
   slug: string;
   name: string;
   region: string;
   difficulty: DifficultyTier;
   officialDistrictCount: number;
-  targetNodeCount: number; // clustered sectors or sub-nodes
+  targetNodeCount: number;
+  aiFactionCount: 1 | 2 | 3;
   playerStartNodes: number;
-  aiStartNodes: number;
+  aiStartNodes: number; // total AI starting nodes distributed across aiFactionCount
   playerStartTroops: number;
   aiStartTroops: number;
   neutralTroopsRange: [number, number];
@@ -101,6 +106,7 @@ export interface CampaignSave {
   completedSlugs: string[];
   unlockAll: boolean;
   bestTimes: Record<string, number>;
+  playerColor: FactionColorId;
 }
 
 export interface GameStats {
@@ -109,5 +115,6 @@ export interface GameStats {
   captures: number;
   playerPct: number;
   aiPct: number;
+  aiBreakdown: { owner: AiFactionId; colorId: FactionColorId; pct: number }[];
   neutralPct: number;
 }

@@ -1,60 +1,97 @@
-import { ArrowRight, Map, Shield } from 'lucide-react';
+import { ArrowRight, Languages, Map, RotateCcw, Shield } from 'lucide-react';
+import { useState } from 'react';
 import { STATE_LEVELS } from '../data/campaignLevels';
-import { CampaignSave } from '../types/game';
+import { getStateDisplayName, Lang, UI_TEXT } from '../i18n/translations';
+import { CampaignSave, FactionColorId } from '../types/game';
+import { ColorPickerRow } from './ColorPickerRow';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface TitleScreenProps {
   save: CampaignSave;
+  lang: Lang;
+  onToggleLang: () => void;
+  onSelectColor: (color: FactionColorId) => void;
   onPlayCurrent: () => void;
   onOpenCampaign: () => void;
+  onResetGame: () => void;
 }
 
-export function TitleScreen({ save, onPlayCurrent, onOpenCampaign }: TitleScreenProps) {
+export function TitleScreen({
+  save,
+  lang,
+  onToggleLang,
+  onSelectColor,
+  onPlayCurrent,
+  onOpenCampaign,
+  onResetGame,
+}: TitleScreenProps) {
+  const [confirmingReset, setConfirmingReset] = useState(false);
   const nextLevelIdx = Math.min(28, Math.max(1, save.unlockedLevel)) - 1;
   const targetLevel = STATE_LEVELS[nextLevelIdx];
   const conqueredCount = save.completedSlugs.length;
+  const t = UI_TEXT[lang];
+  const targetStateName = getStateDisplayName(targetLevel.slug, targetLevel.name, lang);
+  const hasProgress = conqueredCount > 0 || save.unlockedLevel > 1 || save.unlockAll;
 
   return (
-    <div className="min-h-screen bg-[#0F172A] text-slate-100 flex flex-col justify-between px-6 py-8 lg:px-12">
-      {/* Minimal Header */}
-      <div className="max-w-5xl w-full mx-auto flex items-center justify-between border-b border-slate-800/80 pb-4">
+    <div className="min-h-screen bg-[#0F172A] text-slate-100 flex flex-col justify-between px-5 py-6 sm:px-8 lg:px-12">
+      {/* Header */}
+      <div className="max-w-5xl w-full mx-auto flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
         <div className="flex items-center gap-2.5">
-          <Shield className="w-5 h-5 text-amber-400" />
-          <span className="font-display text-xl font-bold tracking-tight text-amber-400">
-            Bharat Conquest
+          <Shield className="w-5 h-5 text-amber-400 shrink-0" />
+          <span className="font-display text-lg sm:text-xl font-bold tracking-tight text-amber-400 whitespace-nowrap">
+            {t.brand}
           </span>
         </div>
-        <div className="text-xs font-mono tabular-nums text-slate-400">
-          {conqueredCount} / 28 States Conquered
+
+        <div className="flex items-center gap-2.5">
+          <span className="text-xs font-mono tabular-nums text-slate-400 hidden sm:inline">
+            {t.conqueredProgress(conqueredCount)}
+          </span>
+          <button
+            type="button"
+            onClick={onToggleLang}
+            className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Languages className="w-3.5 h-3.5 text-amber-400" />
+            <span>{lang === 'ml' ? 'English' : 'മലയാളം'}</span>
+          </button>
         </div>
       </div>
 
       {/* Main Focal Content */}
-      <main className="max-w-5xl w-full mx-auto my-auto py-10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-        <div className="lg:col-span-7 space-y-6">
+      <main className="max-w-5xl w-full mx-auto my-auto py-8 sm:py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+        <div className="lg:col-span-7 space-y-5">
           <div className="text-xs font-medium text-amber-400/90 tracking-wide">
-            Classic Real-Time Strategy · 28 Indian States Campaign
+            {t.heroKicker}
           </div>
 
-          <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-white leading-[1.1] text-balance">
-            Unify Every District Across All Twenty-Eight States
+          <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.18] text-balance">
+            {t.heroTitle}
           </h1>
 
-          <p className="text-base text-slate-300 leading-relaxed max-w-xl">
-            Command regional garrisons across real Indian state and district maps. Dispatch half your
-            forces with a single drag, chain multi-base strikes across friendly towns, and outmaneuver
-            escalating rival commanders from Goa to Uttar Pradesh.
+          <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
+            {t.heroDesc}
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2">
+          <div className="pt-1">
+            <ColorPickerRow
+              selectedColor={save.playerColor}
+              lang={lang}
+              onSelectColor={onSelectColor}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="button"
               onClick={onPlayCurrent}
-              className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-6 py-3.5 text-sm font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>
                 {conqueredCount > 0
-                  ? `Continue · Level ${targetLevel.level}: ${targetLevel.name}`
-                  : `Start Campaign · Level 1: ${targetLevel.name}`}
+                  ? t.continueLevel(targetLevel.level, targetStateName)
+                  : t.startLevel(targetLevel.level, targetStateName)}
               </span>
               <ArrowRight className="w-4 h-4" />
             </button>
@@ -62,42 +99,77 @@ export function TitleScreen({ save, onPlayCurrent, onOpenCampaign }: TitleScreen
             <button
               type="button"
               onClick={onOpenCampaign}
-              className="inline-flex items-center gap-2 px-5 py-3 text-sm font-medium text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-3.5 text-sm font-medium text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Map className="w-4 h-4 text-amber-400" />
-              <span>All 28 States Map</span>
+              <span>{t.allStatesBtn}</span>
             </button>
+
+            <PWAInstallButton lang={lang} />
           </div>
+
+          {/* Safe 2-step Reset Game option */}
+          {hasProgress && (
+            <div className="pt-2 flex flex-wrap items-center gap-2">
+              {!confirmingReset ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingReset(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-red-300 bg-slate-900/70 hover:bg-slate-900 border border-slate-800 rounded-md transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{t.resetGame}</span>
+                </button>
+              ) : (
+                <div className="inline-flex items-center gap-2 bg-slate-900 border border-red-500/50 rounded-md p-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmingReset(false);
+                      onResetGame();
+                    }}
+                    className="px-3 py-1 text-xs font-semibold text-white bg-red-600 hover:bg-red-500 rounded-sm transition-colors cursor-pointer"
+                  >
+                    {t.confirmReset}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingReset(false)}
+                    className="px-2.5 py-1 text-xs text-slate-300 hover:text-white cursor-pointer"
+                  >
+                    {t.cancel}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Clean Rules Summary Panel */}
-        <div className="lg:col-span-5 bg-slate-900/80 border border-slate-800 rounded-lg p-6 space-y-5">
+        <div className="lg:col-span-5 bg-slate-900/80 border border-slate-800 rounded-lg p-5 sm:p-6 space-y-5">
           <h2 className="font-display text-lg font-semibold text-white">
-            Battlefield Rules
+            {t.rulesTitle}
           </h2>
 
           <div className="space-y-4 text-sm text-slate-300">
             <div className="pb-3 border-b border-slate-800">
-              <div className="font-semibold text-amber-300">01. Drag to Dispatch 50%</div>
+              <div className="font-semibold text-amber-300">{t.rule1Title}</div>
               <p className="text-slate-400 text-xs mt-1 leading-relaxed">
-                Drag from any saffron outpost to a neutral or rival district to march half of your
-                current garrison.
+                {t.rule1Desc}
               </p>
             </div>
 
             <div className="pb-3 border-b border-slate-800">
-              <div className="font-semibold text-amber-300">02. Multi-Base Strike Chains</div>
+              <div className="font-semibold text-amber-300">{t.rule2Title}</div>
               <p className="text-slate-400 text-xs mt-1 leading-relaxed">
-                Sweep across multiple friendly outposts before releasing to launch a coordinated
-                simultaneous assault.
+                {t.rule2Desc}
               </p>
             </div>
 
             <div>
-              <div className="font-semibold text-amber-300">03. Garrison Growth & Cap</div>
+              <div className="font-semibold text-amber-300">{t.rule3Title}</div>
               <p className="text-slate-400 text-xs mt-1 leading-relaxed">
-                Captured districts generate +1 troop/sec up to 65. Reinforce frontline forts above 65
-                to stockpile overwhelming armies.
+                {t.rule3Desc}
               </p>
             </div>
           </div>
@@ -106,8 +178,8 @@ export function TitleScreen({ save, onPlayCurrent, onOpenCampaign }: TitleScreen
 
       {/* Quiet Footer */}
       <footer className="max-w-5xl w-full mx-auto pt-4 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-        <span>Mouse & Touch Drag Supported · Spacebar for Mobilize Surge</span>
-        <span>Official 28 States & 8 Union Territories Cartography</span>
+        <span>{t.footerLeft}</span>
+        <span>{t.footerRight}</span>
       </footer>
     </div>
   );

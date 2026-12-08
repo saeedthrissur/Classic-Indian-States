@@ -1,0 +1,46 @@
+import { Check } from 'lucide-react';
+import { FACTION_PALETTES, getColorLabel, SELECTABLE_COLORS } from '../data/factions';
+import { Lang, UI_TEXT } from '../i18n/translations';
+import { FactionColorId } from '../types/game';
+
+interface ColorPickerRowProps {
+  selectedColor: FactionColorId;
+  lang: Lang;
+  onSelectColor: (color: FactionColorId) => void;
+}
+
+export function ColorPickerRow({ selectedColor, lang, onSelectColor }: ColorPickerRowProps) {
+  const t = UI_TEXT[lang];
+
+  return (
+    <div className="flex flex-wrap items-center gap-2.5">
+      <span className="text-xs font-medium text-slate-300 mr-1">{t.chooseColor}</span>
+      <div className="flex items-center gap-2">
+        {SELECTABLE_COLORS.map((colorId) => {
+          const pal = FACTION_PALETTES[colorId];
+          const isSelected = selectedColor === colorId;
+          const label = getColorLabel(colorId, lang);
+
+          return (
+            <button
+              key={colorId}
+              type="button"
+              onClick={() => onSelectColor(colorId)}
+              aria-label={label}
+              title={label}
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition-transform cursor-pointer border-2 ${
+                isSelected
+                  ? 'scale-110 border-white shadow-md'
+                  : 'border-slate-700 hover:scale-105 opacity-80 hover:opacity-100'
+              }`}
+              style={{ backgroundColor: pal.swatchHex }}
+            >
+              {isSelected && <Check className="w-4 h-4 text-slate-950 stroke-[3]" />}
+            </button>
+          );
+        })}
+      </div>
+      <span className="text-xs text-slate-400">{getColorLabel(selectedColor, lang)}</span>
+    </div>
+  );
+}

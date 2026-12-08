@@ -1,10 +1,12 @@
 import { ArrowRight, Map, RotateCcw, Trophy } from 'lucide-react';
+import { getStateDisplayName, Lang, UI_TEXT } from '../i18n/translations';
 import { GamePhase, GameStats, StateLevelConfig } from '../types/game';
 
 interface EndOverlayProps {
   phase: Extract<GamePhase, 'WON' | 'LOST' | 'PAUSED' | 'CAMPAIGN_COMPLETE'>;
   level: StateLevelConfig;
   stats: GameStats;
+  lang: Lang;
   hasNextLevel: boolean;
   onNextLevel: () => void;
   onRetry: () => void;
@@ -16,6 +18,7 @@ export function EndOverlay({
   phase,
   level,
   stats,
+  lang,
   hasNextLevel,
   onNextLevel,
   onRetry,
@@ -26,6 +29,9 @@ export function EndOverlay({
   const isCampaignComplete = phase === 'CAMPAIGN_COMPLETE';
   const isLost = phase === 'LOST';
   const isPaused = phase === 'PAUSED';
+
+  const t = UI_TEXT[lang];
+  const stateName = getStateDisplayName(level.slug, level.name, lang);
 
   const mins = Math.floor(stats.elapsedSec / 60);
   const secs = Math.floor(stats.elapsedSec % 60);
@@ -41,8 +47,8 @@ export function EndOverlay({
         )}
 
         <div className="space-y-2">
-          <div className="text-xs font-mono uppercase tracking-wider text-slate-400">
-            Level {level.level} of 28 · {level.name}
+          <div className="text-xs font-mono tracking-wider text-slate-400 font-sans">
+            {t.levelShort(level.level, stateName)}
           </div>
 
           <h2
@@ -55,41 +61,41 @@ export function EndOverlay({
             }`}
           >
             {isCampaignComplete
-              ? 'AKHAND BHARAT VICTORY'
+              ? t.endAkhand
               : isWon
-              ? 'YOU WON'
+              ? t.endWon
               : isLost
-              ? 'DEFEATED'
-              : 'BATTLE PAUSED'}
+              ? t.endLost
+              : t.endPaused}
           </h2>
 
           <p className="text-sm text-slate-300 leading-relaxed">
             {isCampaignComplete
-              ? 'All twenty-eight Indian States have been unified under your command.'
+              ? t.endAkhandDesc
               : isWon
-              ? `${level.name} is fully unified. Your garrisons stand ready for the next state.`
+              ? t.endWonDesc(stateName)
               : isLost
-              ? `Rival forces overwhelmed your garrisons in ${level.name}. Regroup and strike again.`
-              : 'Garrisons are holding position. Resume when ready.'}
+              ? t.endLostDesc(stateName)
+              : t.endPausedDesc}
           </p>
         </div>
 
         {/* Battle Telemetry Row */}
         <div className="grid grid-cols-3 gap-3 py-3 border-y border-slate-800 text-center">
           <div>
-            <div className="text-[11px] text-slate-400">Duration</div>
+            <div className="text-[11px] text-slate-400">{t.statTime}</div>
             <div className="font-mono tabular-nums text-base font-bold text-white mt-0.5">
               {timeFormatted}
             </div>
           </div>
           <div>
-            <div className="text-[11px] text-slate-400">Captures</div>
+            <div className="text-[11px] text-slate-400">{t.statCaptures}</div>
             <div className="font-mono tabular-nums text-base font-bold text-white mt-0.5">
               {stats.captures}
             </div>
           </div>
           <div>
-            <div className="text-[11px] text-slate-400">Troops Sent</div>
+            <div className="text-[11px] text-slate-400">{t.statSent}</div>
             <div className="font-mono tabular-nums text-base font-bold text-white mt-0.5">
               {stats.troopsSent}
             </div>
@@ -102,9 +108,9 @@ export function EndOverlay({
             <button
               type="button"
               onClick={onResume}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
             >
-              <span>Resume Battle</span>
+              <span>{t.resumeBattle}</span>
             </button>
           )}
 
@@ -112,9 +118,9 @@ export function EndOverlay({
             <button
               type="button"
               onClick={onNextLevel}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
             >
-              <span>Next Level</span>
+              <span>{t.nextLevel}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           )}
@@ -123,33 +129,33 @@ export function EndOverlay({
             <button
               type="button"
               onClick={onOpenCampaign}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
             >
               <Map className="w-4 h-4" />
-              <span>View Unified India</span>
+              <span>{t.viewUnifiedIndia}</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={onRetry}
-            className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+            className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
               isLost
                 ? 'text-slate-950 bg-amber-400 hover:bg-amber-300'
                 : 'text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700'
             }`}
           >
             <RotateCcw className="w-4 h-4" />
-            <span>{isLost ? 'Retry Level' : 'Replay'}</span>
+            <span>{isLost ? t.retryLevel : t.replayLevel}</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenCampaign}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-300 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-slate-300 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
           >
             <Map className="w-4 h-4 text-amber-400" />
-            <span>All States</span>
+            <span>{t.allStatesBtnEnd}</span>
           </button>
         </div>
       </div>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0F172A"/>
+  <rect x="20" y="20" width="472" height="472" rx="82" fill="none" stroke="#F59E0B" stroke-opacity="0.35" stroke-width="6"/>
+  <!-- Outer Shield -->
+  <path d="M256 78 L404 134 V246 C404 342 338 408 256 438 C174 408 108 342 108 246 V134 Z" fill="#1E293B" stroke="#F59E0B" stroke-width="14" stroke-linejoin="round"/>
+  <!-- Inner Saffron Crest -->
+  <path d="M256 116 L366 158 V242 C366 314 316 368 256 394 C196 368 146 314 146 242 V158 Z" fill="#D97706"/>
+  <!-- Strategic Conquest Star / Crown -->
+  <path d="M256 164 L278 214 L332 218 L290 254 L304 306 L256 278 L208 306 L222 254 L180 218 L234 214 Z" fill="#FEF3C7"/>
+</svg>

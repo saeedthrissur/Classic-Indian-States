@@ -1,27 +1,46 @@
-import { Check, Lock, Maximize2, Minus, Plus, Trophy, Unlock, X } from 'lucide-react';
+import { Check, Languages, Lock, Maximize2, Minus, Plus, RotateCcw, Trophy, Unlock, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { STATE_LEVELS, STATE_BY_SLUG, UNION_TERRITORIES } from '../data/campaignLevels';
+import { STATE_BY_SLUG, STATE_LEVELS, UNION_TERRITORIES } from '../data/campaignLevels';
 import { loadIndiaOverviewMap } from '../engine/mapLoader';
-import { CampaignSave, IndiaOverviewRegion, StateLevelConfig } from '../types/game';
+import {
+  getDifficultyLabel,
+  getRegionDisplayName,
+  getStateDisplayName,
+  Lang,
+  UI_TEXT,
+} from '../i18n/translations';
+import { CampaignSave, FactionColorId, IndiaOverviewRegion, StateLevelConfig } from '../types/game';
+import { ColorPickerRow } from './ColorPickerRow';
 
 interface CampaignMapModalProps {
   save: CampaignSave;
+  lang: Lang;
   currentSlug: string;
   onSelectLevel: (level: StateLevelConfig) => void;
+  onSelectColor: (color: FactionColorId) => void;
   onToggleUnlockAll: () => void;
+  onToggleLang: () => void;
+  onResetGame: () => void;
   onClose: () => void;
 }
 
 export function CampaignMapModal({
   save,
+  lang,
   currentSlug,
   onSelectLevel,
+  onSelectColor,
   onToggleUnlockAll,
+  onToggleLang,
+  onResetGame,
   onClose,
 }: CampaignMapModalProps) {
   const [regions, setRegions] = useState<IndiaOverviewRegion[]>([]);
   const [hoveredName, setHoveredName] = useState<string | null>(null);
   const [mapZoom, setMapZoom] = useState(1);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const t = UI_TEXT[lang];
 
   useEffect(() => {
     let active = true;
@@ -45,54 +64,98 @@ export function CampaignMapModal({
   const hoveredIsUT = hoveredName
     ? UNION_TERRITORIES.some((u) => u.toLowerCase() === hoveredName.toLowerCase())
     : false;
+  const hoveredDisplayName = hoveredName
+    ? getRegionDisplayName(hoveredName, hoveredStateLevel?.slug, lang)
+    : null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
-      <div className="w-full max-w-6xl h-[90vh] bg-[#0F172A] border border-slate-700/80 rounded-lg shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-2 sm:p-6">
+      <div className="w-full max-w-6xl h-[92vh] bg-[#0F172A] border border-slate-700/80 rounded-lg shadow-2xl flex flex-col overflow-hidden">
         {/* Modal Header */}
-        <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-4 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <h2 className="font-display text-lg sm:text-xl font-bold text-white whitespace-nowrap">
-              All-India Campaign Map
+            <h2 className="font-display text-base sm:text-xl font-bold text-white whitespace-nowrap truncate">
+              {t.campaignTitle}
             </h2>
             <span className="text-slate-600 hidden sm:inline" aria-hidden="true">
               ·
             </span>
-            <span className="text-xs font-mono tabular-nums text-amber-400 whitespace-nowrap">
-              {completedSet.size} / 28 States Unified
+            <span className="text-xs font-mono tabular-nums text-amber-400 whitespace-nowrap font-sans">
+              {t.conqueredProgress(completedSet.size)}
             </span>
             {allConquered && (
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 whitespace-nowrap">
                 <Trophy className="w-3.5 h-3.5" />
-                Akhand Bharat Achieved
+                {t.akhandAchieved}
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={onToggleUnlockAll}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              onClick={onToggleLang}
+              className="h-9 inline-flex items-center gap-1.5 px-2.5 text-xs font-medium text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
             >
-              {save.unlockAll ? (
-                <>
-                  <Lock className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Standard Lock</span>
-                </>
-              ) : (
-                <>
-                  <Unlock className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Unlock All 28</span>
-                </>
-              )}
+              <Languages className="w-3.5 h-3.5 text-amber-400" />
+              <span>{lang === 'ml' ? 'EN' : 'മലയാളം'}</span>
             </button>
 
             <button
               type="button"
+              onClick={onToggleUnlockAll}
+              className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+            >
+              {save.unlockAll ? (
+                <>
+                  <Lock className="w-3.5 h-3.5 text-slate-400" />
+                  <span>{t.standardLock}</span>
+                </>
+              ) : (
+                <>
+                  <Unlock className="w-3.5 h-3.5 text-amber-400" />
+                  <span>{t.unlockAll}</span>
+                </>
+              )}
+            </button>
+
+            {!confirmReset ? (
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-slate-300 hover:text-red-300 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                title={t.resetGame}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{t.resetGame}</span>
+              </button>
+            ) : (
+              <div className="inline-flex items-center gap-1.5 bg-slate-900 border border-red-500/60 rounded-md px-2 py-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmReset(false);
+                    onResetGame();
+                  }}
+                  className="px-2.5 py-1 text-xs font-semibold text-white bg-red-600 hover:bg-red-500 rounded-sm cursor-pointer whitespace-nowrap"
+                >
+                  {t.confirmReset}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="px-2 py-1 text-xs text-slate-300 hover:text-white cursor-pointer"
+                >
+                  {t.cancel}
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
               onClick={onClose}
-              aria-label="Close Map"
-              className="p-1.5 text-slate-400 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-md transition-colors cursor-pointer"
+              aria-label={t.close}
+              className="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-md transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -102,7 +165,7 @@ export function CampaignMapModal({
         {/* Body: Left Interactive India SVG + Right 28-State List */}
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
           {/* Left: Full India Map (28 States + 8 Union Territories) */}
-          <div className="lg:col-span-7 relative bg-[#111C31] border-b lg:border-b-0 lg:border-r border-slate-800 flex items-center justify-center p-2 sm:p-4 min-h-[300px] overflow-auto">
+          <div className="lg:col-span-7 relative bg-[#111C31] border-b lg:border-b-0 lg:border-r border-slate-800 flex items-center justify-center p-2 sm:p-4 min-h-[290px] overflow-auto">
             {regions.length > 0 ? (
               <svg
                 viewBox="0 0 760 820"
@@ -177,7 +240,6 @@ export function CampaignMapModal({
                   );
                 })}
 
-                {/* Level number badges on the 28 states */}
                 {regions.map((reg) => {
                   if (reg.isUT || !reg.slug) return null;
                   const lvl = STATE_BY_SLUG[reg.slug];
@@ -210,27 +272,25 @@ export function CampaignMapModal({
                 })}
               </svg>
             ) : (
-              <div className="text-xs text-slate-400">Loading India Cartography...</div>
+              <div className="text-xs text-slate-400">...</div>
             )}
 
             {/* Hover Tooltip */}
-            {hoveredName && (
-              <div className="pointer-events-none absolute top-4 left-4 bg-slate-950/95 border border-slate-700 rounded-md px-3 py-2 text-xs shadow-lg">
+            {hoveredDisplayName && (
+              <div className="pointer-events-none absolute top-3 left-3 bg-slate-950/95 border border-slate-700 rounded-md px-3 py-2 text-xs shadow-lg max-w-[240px]">
                 <div className="font-semibold text-white">
-                  {hoveredName}
+                  {hoveredDisplayName}
                   {hoveredIsUT && (
-                    <span className="text-sky-400 font-normal"> · Union Territory</span>
+                    <span className="text-sky-400 font-normal"> · {t.utTag}</span>
                   )}
                 </div>
                 {hoveredStateLevel ? (
-                  <div className="text-slate-400 font-mono text-[11px] mt-0.5">
-                    Level {hoveredStateLevel.level} · {hoveredStateLevel.difficulty} ·{' '}
-                    {hoveredStateLevel.officialDistrictCount} Districts
+                  <div className="text-slate-400 text-[11px] mt-0.5">
+                    {hoveredStateLevel.level} · {getDifficultyLabel(hoveredStateLevel.difficulty, lang)} ·{' '}
+                    {t.districtsLabel(hoveredStateLevel.officialDistrictCount)}
                   </div>
                 ) : hoveredIsUT ? (
-                  <div className="text-slate-400 text-[11px] mt-0.5">
-                    Administered Union Territory (non-campaign region)
-                  </div>
+                  <div className="text-slate-400 text-[11px] mt-0.5">{t.utDesc}</div>
                 ) : null}
               </div>
             )}
@@ -241,7 +301,7 @@ export function CampaignMapModal({
                 type="button"
                 onClick={() => setMapZoom((z) => Math.max(1, Number((z - 0.35).toFixed(2))))}
                 disabled={mapZoom <= 1}
-                aria-label="Zoom Out India Map"
+                aria-label="Zoom Out"
                 className="w-9 h-9 inline-flex items-center justify-center rounded-md text-slate-200 hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
               >
                 <Minus className="w-4 h-4" />
@@ -250,7 +310,7 @@ export function CampaignMapModal({
                 type="button"
                 onClick={() => setMapZoom(1)}
                 disabled={mapZoom <= 1}
-                aria-label="Reset India Map Zoom"
+                aria-label="Reset Zoom"
                 className="w-9 h-9 inline-flex items-center justify-center rounded-md text-amber-400 hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
               >
                 <Maximize2 className="w-4 h-4" />
@@ -259,7 +319,7 @@ export function CampaignMapModal({
                 type="button"
                 onClick={() => setMapZoom((z) => Math.min(2.4, Number((z + 0.35).toFixed(2))))}
                 disabled={mapZoom >= 2.4}
-                aria-label="Zoom In India Map"
+                aria-label="Zoom In"
                 className="w-9 h-9 inline-flex items-center justify-center rounded-md text-slate-200 hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
@@ -267,31 +327,39 @@ export function CampaignMapModal({
             </div>
 
             {/* Map Legend */}
-            <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[11px] text-slate-300 bg-slate-950/85 border border-slate-800 rounded-md px-3 py-2">
+            <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-slate-300 bg-slate-950/85 border border-slate-800 rounded-md px-3 py-2">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-xs bg-amber-600 border border-amber-200 inline-block" />
-                Conquered State
+                {t.legendConquered}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-xs bg-blue-600 border border-blue-300 inline-block" />
-                Active Battle
+                {t.legendActive}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-xs bg-slate-700 border border-slate-400 inline-block" />
-                Unlocked State
+                {t.legendUnlocked}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-xs bg-[#1E3A4C] border border-sky-400/70 inline-block" />
-                Union Territory (8)
+                {t.legendUT}
               </span>
             </div>
           </div>
 
           {/* Right: Scrollable 28-State Progression List */}
-          <div className="lg:col-span-5 overflow-y-auto p-4 space-y-2 bg-slate-950/60">
+          <div className="lg:col-span-5 overflow-y-auto p-3 sm:p-4 space-y-2 bg-slate-950/60">
+            <div className="pb-2.5 border-b border-slate-800">
+              <ColorPickerRow
+                selectedColor={save.playerColor}
+                lang={lang}
+                onSelectColor={onSelectColor}
+              />
+            </div>
+
             <div className="text-xs text-slate-400 pb-2 border-b border-slate-800 flex items-center justify-between">
-              <span>28 Official Indian States</span>
-              <span>Select to Deploy</span>
+              <span>{t.listHeaderLeft}</span>
+              <span>{t.listHeaderRight}</span>
             </div>
 
             {STATE_LEVELS.map((lvl) => {
@@ -299,6 +367,8 @@ export function CampaignMapModal({
               const unlocked = isUnlocked(lvl);
               const active = lvl.slug === currentSlug;
               const best = save.bestTimes[lvl.slug];
+              const stateDisplay = getStateDisplayName(lvl.slug, lvl.name, lang);
+              const diffLabel = getDifficultyLabel(lvl.difficulty, lang);
 
               return (
                 <button
@@ -308,7 +378,7 @@ export function CampaignMapModal({
                   onClick={() => unlocked && onSelectLevel(lvl)}
                   onMouseEnter={() => setHoveredName(lvl.name)}
                   onMouseLeave={() => setHoveredName(null)}
-                  className={`w-full min-h-[52px] text-left px-3.5 py-3 rounded-md border transition-colors flex items-center justify-between gap-3 ${
+                  className={`w-full min-h-[54px] text-left px-3.5 py-3 rounded-md border transition-colors flex items-center justify-between gap-3 ${
                     active
                       ? 'bg-amber-500/15 border-amber-500/70 text-white'
                       : conquered
@@ -323,10 +393,10 @@ export function CampaignMapModal({
                       <span className="font-mono tabular-nums text-xs text-amber-400 w-6 shrink-0">
                         {String(lvl.level).padStart(2, '0')}
                       </span>
-                      <span className="truncate">{lvl.name}</span>
+                      <span className="truncate">{stateDisplay}</span>
                     </div>
                     <div className="text-[11px] text-slate-400 pl-8 truncate">
-                      {lvl.difficulty} · {lvl.officialDistrictCount} Districts · {lvl.region}
+                      {diffLabel} · {t.rivalsCountLabel(lvl.aiFactionCount)} · {t.districtsLabel(lvl.officialDistrictCount)}
                     </div>
                   </div>
 
@@ -339,7 +409,7 @@ export function CampaignMapModal({
                     ) : !unlocked ? (
                       <Lock className="w-3.5 h-3.5 text-slate-600" />
                     ) : (
-                      <span className="text-xs text-slate-300 font-sans">Play</span>
+                      <span className="text-xs text-slate-300 font-sans">{t.play}</span>
                     )}
                   </div>
                 </button>

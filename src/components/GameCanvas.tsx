@@ -1,5 +1,6 @@
 import { Flame, Gauge, Maximize2, Minus, Plus, ShieldAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { getPaletteForOwner } from '../data/factions';
 import {
   BattleSimulation,
   dispatchTroops,
@@ -7,12 +8,14 @@ import {
   stepBattleSimulation,
   triggerSurge,
 } from '../engine/rtsEngine';
+import { Lang, UI_TEXT } from '../i18n/translations';
 import { DistrictPoly, GamePhase, GameStats, Point2D, TerritoryNode } from '../types/game';
 import { pointInRing } from '../utils/topojson';
 
 interface GameCanvasProps {
   simRef: React.MutableRefObject<BattleSimulation | null>;
   phase: GamePhase;
+  lang: Lang;
   onStatsTick: (stats: GameStats) => void;
   onOutcome: (outcome: 'WON' | 'LOST') => void;
 }
@@ -33,40 +36,11 @@ interface PanState {
   startPanY: number;
 }
 
-const FACTION_COLORS = {
-  player: {
-    polyFill: 'rgba(217, 119, 6, 0.30)',
-    polyHover: 'rgba(245, 158, 11, 0.44)',
-    polyBorder: 'rgba(251, 191, 36, 0.78)',
-    nodeFill: '#B45309',
-    nodeInner: '#F59E0B',
-    nodeRing: '#FDE68A',
-    squad: '#FBBF24',
-  },
-  ai: {
-    polyFill: 'rgba(185, 28, 28, 0.30)',
-    polyHover: 'rgba(220, 38, 38, 0.44)',
-    polyBorder: 'rgba(248, 113, 113, 0.75)',
-    nodeFill: '#991B1B',
-    nodeInner: '#DC2626',
-    nodeRing: '#FCA5A5',
-    squad: '#F87171',
-  },
-  neutral: {
-    polyFill: 'rgba(51, 65, 85, 0.42)',
-    polyHover: 'rgba(71, 85, 105, 0.58)',
-    polyBorder: 'rgba(148, 163, 184, 0.52)',
-    nodeFill: '#334155',
-    nodeInner: '#475569',
-    nodeRing: '#94A3B8',
-    squad: '#CBD5E1',
-  },
-};
-
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3.5;
 
-export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvasProps) {
+export function GameCanvas({ simRef, phase, lang, onStatsTick, onOutcome }: GameCanvasProps) {
+  const t = UI_TEXT[lang];
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<DragState>({
@@ -246,6 +220,7 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
             hoveredDistrictRef.current,
             now / 1000,
             viewRef.current,
+            lang,
             transformRef
           );
         }
@@ -256,7 +231,7 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
 
     rafId = requestAnimationFrame(renderFrame);
     return () => cancelAnimationFrame(rafId);
-  }, [phase, simRef, onStatsTick, onOutcome, speed]);
+  }, [phase, simRef, onStatsTick, onOutcome, speed, lang]);
 
   const clientToMap = (clientX: number, clientY: number): Point2D => {
     const canvas = canvasRef.current;
@@ -318,7 +293,11 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
     const node = findNodeAt(pt, 14);
     if (node) {
       const ownerLabel =
-        node.owner === 'player' ? 'Your Territory' : node.owner === 'ai' ? 'Rival Force' : 'Neutral';
+        node.owner === 'player'
+          ? t.yourTerritory
+          : node.owner === 'neutral'
+          ? t.neutralTerritory
+          : t.rivalTerritory;
       setHoveredInfo({
         sectorName: node.name,
         districtName: dist && dist.name !== node.name ? dist.name : '',
@@ -332,10 +311,10 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
         districtName: dist.name,
         ownerLabel:
           secNode?.owner === 'player'
-            ? 'Your Territory'
-            : secNode?.owner === 'ai'
-            ? 'Rival Force'
-            : 'Neutral',
+            ? t.yourTerritory
+            : secNode?.owner === 'neutral' || !secNode
+            ? t.neutralTerritory
+            : t.rivalTerritory,
         troops: secNode?.troops ?? 0,
       });
     } else {
@@ -548,8 +527,8 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
               <span className="text-slate-400 font-normal"> · {hoveredInfo.districtName}</span>
             ) : null}
           </div>
-          <div className="text-[11px] font-mono tabular-nums text-slate-400 mt-0.5">
-            {hoveredInfo.ownerLabel} · {hoveredInfo.troops} troops
+          <div className="text-[11px] font-mono tabular-nums text-slate-400 mt-0.5 font-sans">
+            {hoveredInfo.ownerLabel} · {t.troopsCount(hoveredInfo.troops)}
           </div>
         </div>
       )}
@@ -558,7 +537,7 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
       {aiClearedBanner && (
         <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 bg-slate-950/90 border border-amber-500/40 rounded-md px-3.5 py-1.5 text-xs text-amber-300 font-medium shadow-md flex items-center gap-2 whitespace-nowrap max-w-[92vw] truncate">
           <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
-          <span className="truncate">Rival eliminated · Capture remaining neutral districts</span>
+          <span className="truncate">{t.rivalEliminated}</span>
         </div>
       )}
 
@@ -634,7 +613,7 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
           ) : surgeUI.cooldown > 0 ? (
             <span className="font-mono tabular-nums">{Math.ceil(surgeUI.cooldown)}s</span>
           ) : (
-            <span>Surge</span>
+            <span>{t.surge}</span>
           )}
         </button>
       </div>
@@ -660,6 +639,7 @@ function drawBattlefield(
   hoveredDist: DistrictPoly | null,
   timeSec: number,
   view: { zoom: number; panX: number; panY: number },
+  lang: Lang,
   transformRef: React.MutableRefObject<{
     scale: number;
     baseScale: number;
@@ -671,6 +651,7 @@ function drawBattlefield(
     mapH: number;
   }>
 ) {
+  const t = UI_TEXT[lang];
   ctx.save();
   ctx.scale(dpr, dpr);
 
@@ -719,7 +700,7 @@ function drawBattlefield(
   for (const poly of sim.mapData.districtPolys) {
     const ownerNode = nodeById.get(poly.sectorId);
     const owner = ownerNode ? ownerNode.owner : 'neutral';
-    const palette = FACTION_COLORS[owner];
+    const palette = getPaletteForOwner(owner, sim.playerColor, sim.aiColors);
     const isHovered = hoveredDist?.id === poly.id;
 
     ctx.beginPath();
@@ -788,22 +769,22 @@ function drawBattlefield(
 
       const midX = (pNode.x + nNode.x) / 2;
       const midY = (pNode.y + nNode.y) / 2 - 20 * nodeScale;
-      ctx.font = `700 ${Math.round(14 * nodeScale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.font = `700 ${Math.round(14 * nodeScale)}px "Plus Jakarta Sans", "Noto Sans Malayalam", system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.strokeStyle = '#0F172A';
       ctx.lineWidth = 4;
-      ctx.strokeText('Drag to send 50% troops', midX, midY);
+      ctx.strokeText(t.dragHint, midX, midY);
       ctx.fillStyle = '#FDE68A';
-      ctx.fillText('Drag to send 50% troops', midX, midY);
+      ctx.fillText(t.dragHint, midX, midY);
       ctx.restore();
     }
   }
 
   // 5. Visual Pulses (Captures / Reinforcements / Surge)
   for (const p of sim.pulses) {
-    const t = p.age / p.duration;
-    const alpha = Math.max(0, 1 - t);
-    const r = (12 + p.maxRadius * t) * nodeScale;
+    const pt = p.age / p.duration;
+    const alpha = Math.max(0, 1 - pt);
+    const r = (12 + p.maxRadius * pt) * nodeScale;
     ctx.save();
     ctx.strokeStyle = p.color;
     ctx.globalAlpha = alpha * 0.8;
@@ -813,14 +794,16 @@ function drawBattlefield(
     ctx.stroke();
 
     if (p.label) {
+      const pulseText =
+        p.label === 'Captured' ? t.capturedPulse : p.label === 'Lost' ? t.lostPulse : p.label;
       ctx.globalAlpha = alpha;
-      ctx.font = `700 ${Math.round(13 * nodeScale)}px "JetBrains Mono", monospace`;
+      ctx.font = `700 ${Math.round(13 * nodeScale)}px "JetBrains Mono", "Noto Sans Malayalam", monospace`;
       ctx.textAlign = 'center';
       ctx.strokeStyle = '#0F172A';
       ctx.lineWidth = 3.5;
-      ctx.strokeText(p.label, p.x, p.y - 26 * nodeScale - t * 20);
+      ctx.strokeText(pulseText, p.x, p.y - 26 * nodeScale - pt * 20);
       ctx.fillStyle = p.color;
-      ctx.fillText(p.label, p.x, p.y - 26 * nodeScale - t * 20);
+      ctx.fillText(pulseText, p.x, p.y - 26 * nodeScale - pt * 20);
     }
     ctx.restore();
   }
@@ -867,8 +850,10 @@ function drawBattlefield(
       ctx.stroke();
 
       const actionLabel =
-        targetNode.owner === 'player' ? `+${totalPreview} Reinforce` : `Strike ${totalPreview}`;
-      ctx.font = `700 ${Math.round(13 * nodeScale)}px "JetBrains Mono", monospace`;
+        targetNode.owner === 'player'
+          ? t.reinforcePreview(totalPreview)
+          : t.strikePreview(totalPreview);
+      ctx.font = `700 ${Math.round(13 * nodeScale)}px "JetBrains Mono", "Noto Sans Malayalam", monospace`;
       ctx.textAlign = 'center';
       ctx.fillStyle = '#0F172A';
       const w = ctx.measureText(actionLabel).width + 18;
@@ -889,7 +874,7 @@ function drawBattlefield(
     const x = sq.startX + (sq.targetX - sq.startX) * sq.progress;
     const y = sq.startY + (sq.targetY - sq.startY) * sq.progress;
     const angle = Math.atan2(sq.targetY - sq.startY, sq.targetX - sq.startX);
-    const color = FACTION_COLORS[sq.owner].squad;
+    const color = getPaletteForOwner(sq.owner, sim.playerColor, sim.aiColors).squad;
     const sz = squadScale;
 
     ctx.save();
@@ -940,7 +925,7 @@ function drawBattlefield(
 
   // 8. Territory Garrison Nodes (Scaled up cleanly for phone legibility)
   for (const node of sim.nodes) {
-    const palette = FACTION_COLORS[node.owner];
+    const palette = getPaletteForOwner(node.owner, sim.playerColor, sim.aiColors);
     const isQueued = activeQueue.includes(node.id);
     const r = node.radius * nodeScale;
 
@@ -948,7 +933,7 @@ function drawBattlefield(
 
     // Queued / selected outer glow ring
     if (isQueued) {
-      ctx.strokeStyle = '#FDE68A';
+      ctx.strokeStyle = palette.nodeRing;
       ctx.lineWidth = 3.5 * nodeScale;
       ctx.beginPath();
       ctx.arc(node.x, node.y, r + 7 * nodeScale, 0, Math.PI * 2);
@@ -971,17 +956,35 @@ function drawBattlefield(
       ctx.stroke();
     }
 
-    // Distinct shape per faction
+    // Distinct shape per faction (Circle for player/neutral, Octagon ai1, Square ai2, Hexagon ai3)
     ctx.fillStyle = palette.nodeFill;
     ctx.strokeStyle = palette.nodeRing;
     ctx.lineWidth = 2 * nodeScale;
 
-    if (node.owner === 'ai') {
+    if (node.owner === 'ai1') {
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
         const a = (i * Math.PI) / 4 + Math.PI / 8;
         const px = node.x + Math.cos(a) * r;
         const py = node.y + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (node.owner === 'ai2') {
+      const sr = r * 0.92;
+      ctx.beginPath();
+      ctx.roundRect(node.x - sr, node.y - sr, sr * 2, sr * 2, 5 * nodeScale);
+      ctx.fill();
+      ctx.stroke();
+    } else if (node.owner === 'ai3') {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        const px = node.x + Math.cos(a) * (r * 1.04);
+        const py = node.y + Math.sin(a) * (r * 1.04);
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
@@ -998,20 +1001,20 @@ function drawBattlefield(
     // Inner medallion
     ctx.fillStyle = palette.nodeInner;
     ctx.beginPath();
-    ctx.arc(node.x, node.y, r * 0.8, 0, Math.PI * 2);
+    ctx.arc(node.x, node.y, r * 0.78, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle faction crest icon watermark inside top of medallion (Star for player, Diamond for AI)
+    // Subtle faction crest watermark inside top of medallion
     if (node.owner === 'player') {
-      ctx.fillStyle = 'rgba(254, 243, 199, 0.35)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
       ctx.beginPath();
       ctx.moveTo(node.x, node.y - r * 0.62);
       ctx.lineTo(node.x + r * 0.22, node.y - r * 0.36);
       ctx.lineTo(node.x - r * 0.22, node.y - r * 0.36);
       ctx.closePath();
       ctx.fill();
-    } else if (node.owner === 'ai') {
-      ctx.fillStyle = 'rgba(254, 202, 202, 0.30)';
+    } else if (node.owner !== 'neutral') {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
       ctx.beginPath();
       ctx.moveTo(node.x, node.y - r * 0.62);
       ctx.lineTo(node.x + r * 0.18, node.y - r * 0.44);
@@ -1053,12 +1056,12 @@ function drawBattlefield(
 
     // Crisp readable district/sector name below node
     const lblFontSize = Math.round(11 * nodeScale);
-    ctx.font = `600 ${lblFontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.font = `600 ${lblFontSize}px "Plus Jakarta Sans", "Noto Sans Malayalam", system-ui, sans-serif`;
     ctx.textBaseline = 'top';
     ctx.strokeStyle = 'rgba(15, 23, 42, 0.95)';
     ctx.lineWidth = 3.5 * nodeScale;
     ctx.strokeText(node.name, node.x, node.y + r + 5 * nodeScale);
-    ctx.fillStyle = node.owner === 'player' ? '#FEF3C7' : node.owner === 'ai' ? '#FECACA' : '#E2E8F0';
+    ctx.fillStyle = palette.labelColor;
     ctx.fillText(node.name, node.x, node.y + r + 5 * nodeScale);
 
     ctx.restore();
