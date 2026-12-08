@@ -13,9 +13,12 @@ export function ColorPickerRow({ selectedColor, lang, onSelectColor }: ColorPick
   const t = UI_TEXT[lang];
 
   return (
-    <div className="flex flex-wrap items-center gap-2.5">
-      <span className="text-xs font-medium text-slate-300 mr-1">{t.chooseColor}</span>
-      <div className="flex items-center gap-2">
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-slate-300">{t.chooseColor}</span>
+        <span className="text-xs text-slate-400">{getColorLabel(selectedColor, lang)}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         {SELECTABLE_COLORS.map((colorId) => {
           const pal = FACTION_PALETTES[colorId];
           const isSelected = selectedColor === colorId;
@@ -28,10 +31,10 @@ export function ColorPickerRow({ selectedColor, lang, onSelectColor }: ColorPick
               onClick={() => onSelectColor(colorId)}
               aria-label={label}
               title={label}
-              className={`w-9 h-9 rounded-full flex items-center justify-center transition-transform cursor-pointer border-2 ${
+              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-transform cursor-pointer border-2 ${
                 isSelected
                   ? 'scale-110 border-white shadow-md'
-                  : 'border-slate-700 hover:scale-105 opacity-80 hover:opacity-100'
+                  : 'border-slate-700 hover:scale-105 opacity-85 hover:opacity-100'
               }`}
               style={{ backgroundColor: pal.swatchHex }}
             >
@@ -40,7 +43,6 @@ export function ColorPickerRow({ selectedColor, lang, onSelectColor }: ColorPick
           );
         })}
       </div>
-      <span className="text-xs text-slate-400">{getColorLabel(selectedColor, lang)}</span>
     </div>
   );
 }

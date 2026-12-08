@@ -15,37 +15,130 @@ import {
 } from './engine/rtsEngine';
 import { soundFX } from './engine/sound';
 import { getStateDisplayName, Lang, UI_TEXT } from './i18n/translations';
-import { CampaignSave, FactionColorId, GamePhase, GameStats, StateLevelConfig } from './types/game';
+import {
+  CampaignSave,
+  DifficultyMode,
+  FactionColorId,
+  GamePhase,
+  GameStats,
+  RoundProgress,
+  StateLevelConfig,
+} from './types/game';
 
-const STORAGE_KEY = 'bharat_conquest_save_v1';
+const STORAGE_KEY = 'bharat_conquest_save_v2';
+const LEGACY_KEY = 'bharat_conquest_save_v1';
 const LANG_KEY = 'bharat_conquest_lang_v1';
 
-const DEFAULT_SAVE: CampaignSave = {
-  unlockedLevel: 1,
-  completedSlugs: [],
-  unlockAll: false,
-  bestTimes: {},
-  playerColor: 'amber',
-};
+const ALL_MODES: DifficultyMode[] = ['beginner', 'easy', 'medium', 'hard'];
+const RIVAL_TIERS = [1, 2, 3, 4, 5, 6] as const;
+
+function emptyRoundProgress(): RoundProgress {
+  return { unlockedLevel: 1, completedSlugs: [], bestTimes: {} };
+}
+
+function createEmptyProgress(): Record<DifficultyMode, Record<number, RoundProgress>> {
+  const out = {} as Record<DifficultyMode, Record<number, RoundProgress>>;
+  for (const m of ALL_MODES) {
+    out[m] = {};
+    for (const r of RIVAL_TIERS) {
+      out[m][r] = emptyRoundProgress();
+    }
+  }
+  return out;
+}
+
+function createDefaultSave(playerColor: FactionColorId = 'amber'): CampaignSave {
+  return {
+    selectedMode: 'easy',
+    selectedRivals: 1,
+    unlockedRivalsByMode: {
+      beginner: 1,
+      easy: 1,
+      medium: 1,
+      hard: 1,
+    },
+    progress: createEmptyProgress(),
+    unlockAll: false,
+    playerColor,
+  };
+}
 
 function loadSave(): CampaignSave {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_SAVE;
-    const parsed = JSON.parse(raw) as Partial<CampaignSave>;
-    const color =
-      parsed.playerColor && SELECTABLE_COLORS.includes(parsed.playerColor)
-        ? parsed.playerColor
-        : 'amber';
-    return {
-      unlockedLevel: typeof parsed.unlockedLevel === 'number' ? parsed.unlockedLevel : 1,
-      completedSlugs: Array.isArray(parsed.completedSlugs) ? parsed.completedSlugs : [],
-      unlockAll: Boolean(parsed.unlockAll),
-      bestTimes: parsed.bestTimes && typeof parsed.bestTimes === 'object' ? parsed.bestTimes : {},
-      playerColor: color,
-    };
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<CampaignSave>;
+      const base = createDefaultSave();
+      const selectedMode =
+        parsed.selectedMode && ALL_MODES.includes(parsed.selectedMode)
+          ? parsed.selectedMode
+          : 'easy';
+      const selectedRivals =
+        typeof parsed.selectedRivals === 'number' &&
+        parsed.selectedRivals >= 1 &&
+        parsed.selectedRivals <= 6
+          ? (parsed.selectedRivals as 1 | 2 | 3 | 4 | 5 | 6)
+          : 1;
+      const color =
+        parsed.playerColor && SELECTABLE_COLORS.includes(parsed.playerColor)
+          ? parsed.playerColor
+          : 'amber';
+
+      for (const m of ALL_MODES) {
+        const u = parsed.unlockedRivalsByMode?.[m];
+        if (typeof u === 'number' && u >= 1 && u <= 6) {
+          base.unlockedRivalsByMode[m] = u;
+        }
+        for (const r of RIVAL_TIERS) {
+          const rp = parsed.progress?.[m]?.[r];
+          if (rp) {
+            base.progress[m][r] = {
+              unlockedLevel: typeof rp.unlockedLevel === 'number' ? rp.unlockedLevel : 1,
+              completedSlugs: Array.isArray(rp.completedSlugs) ? rp.completedSlugs : [],
+              bestTimes: rp.bestTimes && typeof rp.bestTimes === 'object' ? rp.bestTimes : {},
+            };
+          }
+        }
+      }
+
+      return {
+        selectedMode,
+        selectedRivals,
+        unlockedRivalsByMode: base.unlockedRivalsByMode,
+        progress: base.progress,
+        unlockAll: Boolean(parsed.unlockAll),
+        playerColor: color,
+      };
+    }
+
+    // Migrate legacy v1 save seamlessly into easy / 1 rival
+    const legacyRaw = localStorage.getItem(LEGACY_KEY);
+    if (legacyRaw) {
+      const leg = JSON.parse(legacyRaw) as {
+        unlockedLevel?: number;
+        completedSlugs?: string[];
+        bestTimes?: Record<string, number>;
+        unlockAll?: boolean;
+        playerColor?: FactionColorId;
+      };
+      const color =
+        leg.playerColor && SELECTABLE_COLORS.includes(leg.playerColor) ? leg.playerColor : 'amber';
+      const migrated = createDefaultSave(color);
+      migrated.unlockAll = Boolean(leg.unlockAll);
+      migrated.progress.easy[1] = {
+        unlockedLevel: typeof leg.unlockedLevel === 'number' ? leg.unlockedLevel : 1,
+        completedSlugs: Array.isArray(leg.completedSlugs) ? leg.completedSlugs : [],
+        bestTimes: leg.bestTimes && typeof leg.bestTimes === 'object' ? leg.bestTimes : {},
+      };
+      if (migrated.progress.easy[1].completedSlugs.length >= STATE_LEVELS.length) {
+        migrated.unlockedRivalsByMode.easy = 2;
+      }
+      return migrated;
+    }
+
+    return createDefaultSave();
   } catch {
-    return DEFAULT_SAVE;
+    return createDefaultSave();
   }
 }
 
@@ -67,13 +160,28 @@ function persistSave(save: CampaignSave) {
   }
 }
 
+function getNextRoundTarget(
+  mode: DifficultyMode,
+  rivals: 1 | 2 | 3 | 4 | 5 | 6
+): { mode: DifficultyMode; rivals: 1 | 2 | 3 | 4 | 5 | 6 } | null {
+  if (rivals < 6) {
+    return { mode, rivals: (rivals + 1) as 1 | 2 | 3 | 4 | 5 | 6 };
+  }
+  const idx = ALL_MODES.indexOf(mode);
+  if (idx >= 0 && idx < ALL_MODES.length - 1) {
+    return { mode: ALL_MODES[idx + 1], rivals: 1 };
+  }
+  return null;
+}
+
 export default function App() {
   const [save, setSave] = useState<CampaignSave>(() => loadSave());
   const [lang, setLang] = useState<Lang>(() => loadLang());
   const [phase, setPhase] = useState<GamePhase>('TITLE');
   const [currentLevel, setCurrentLevel] = useState<StateLevelConfig>(() => {
-    const initialSave = loadSave();
-    const idx = Math.min(STATE_LEVELS.length - 1, Math.max(0, initialSave.unlockedLevel - 1));
+    const init = loadSave();
+    const prog = init.progress[init.selectedMode][init.selectedRivals];
+    const idx = Math.min(STATE_LEVELS.length - 1, Math.max(0, prog.unlockedLevel - 1));
     return STATE_LEVELS[idx];
   });
   const [loadingMap, setLoadingMap] = useState(false);
@@ -105,19 +213,28 @@ export default function App() {
   }, [lang]);
 
   const startLevel = useCallback(
-    async (level: StateLevelConfig, overrideColor?: FactionColorId) => {
+    async (
+      level: StateLevelConfig,
+      overrideColor?: FactionColorId,
+      overrideMode?: DifficultyMode,
+      overrideRivals?: 1 | 2 | 3 | 4 | 5 | 6
+    ) => {
       setLoadingMap(true);
       setShowCampaignModal(false);
       setCurrentLevel(level);
 
+      const mode = overrideMode ?? save.selectedMode;
+      const rivals = overrideRivals ?? save.selectedRivals;
+      const color = overrideColor ?? save.playerColor;
+
       const mapData = await loadStateMapData(level);
-      const sim = createBattleSimulation(mapData, level, overrideColor ?? save.playerColor);
+      const sim = createBattleSimulation(mapData, level, color, mode, rivals);
       simRef.current = sim;
       setStats(getBattleStats(sim));
       setPhase('PLAYING');
       setLoadingMap(false);
     },
-    [save.playerColor]
+    [save.playerColor, save.selectedMode, save.selectedRivals]
   );
 
   const handleSelectColor = useCallback((color: FactionColorId) => {
@@ -129,12 +246,45 @@ export default function App() {
     }
   }, []);
 
-  const handleResetGame = useCallback(() => {
+  const handleSelectMode = useCallback((mode: DifficultyMode) => {
     setSave((prev) => {
-      const freshSave: CampaignSave = { ...DEFAULT_SAVE, playerColor: prev.playerColor };
-      persistSave(freshSave);
-      return freshSave;
+      const unlockedMax = prev.unlockedRivalsByMode[mode] ?? 1;
+      const nextRivals = (
+        prev.unlockAll || prev.selectedRivals <= unlockedMax ? prev.selectedRivals : unlockedMax
+      ) as 1 | 2 | 3 | 4 | 5 | 6;
+      const rp = prev.progress[mode][nextRivals];
+      const idx = Math.min(STATE_LEVELS.length - 1, Math.max(0, rp.unlockedLevel - 1));
+      setCurrentLevel(STATE_LEVELS[idx]);
+      return {
+        ...prev,
+        selectedMode: mode,
+        selectedRivals: nextRivals,
+      };
     });
+  }, []);
+
+  const handleSelectRivals = useCallback((rivals: 1 | 2 | 3 | 4 | 5 | 6) => {
+    setSave((prev) => {
+      const rp = prev.progress[prev.selectedMode][rivals];
+      const idx = Math.min(STATE_LEVELS.length - 1, Math.max(0, rp.unlockedLevel - 1));
+      setCurrentLevel(STATE_LEVELS[idx]);
+      return {
+        ...prev,
+        selectedRivals: rivals,
+      };
+    });
+  }, []);
+
+  const handleResetGame = useCallback(() => {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(LEGACY_KEY);
+    } catch {
+      // ignore
+    }
+    const fresh = createDefaultSave('amber');
+    persistSave(fresh);
+    setSave(fresh);
     simRef.current = null;
     setCurrentLevel(STATE_LEVELS[0]);
     setShowCampaignModal(false);
@@ -148,33 +298,62 @@ export default function App() {
         return;
       }
 
-      const elapsed = simRef.current?.elapsedSec ?? 0;
+      const sim = simRef.current;
+      const activeMode = sim?.difficultyMode ?? save.selectedMode;
+      const activeRivals = sim?.rivalCount ?? save.selectedRivals;
+      const elapsed = sim?.elapsedSec ?? 0;
+
       setSave((prev) => {
-        const nextCompleted = prev.completedSlugs.includes(currentLevel.slug)
-          ? prev.completedSlugs
-          : [...prev.completedSlugs, currentLevel.slug];
-        const prevBest = prev.bestTimes[currentLevel.slug];
+        const curRound = prev.progress[activeMode][activeRivals];
+        const nextCompleted = curRound.completedSlugs.includes(currentLevel.slug)
+          ? curRound.completedSlugs
+          : [...curRound.completedSlugs, currentLevel.slug];
+        const prevBest = curRound.bestTimes[currentLevel.slug];
         const nextBest = prevBest === undefined ? elapsed : Math.min(prevBest, elapsed);
-        const nextUnlocked = Math.min(
+        const nextUnlockedLvl = Math.min(
           STATE_LEVELS.length,
-          Math.max(prev.unlockedLevel, currentLevel.level + 1)
+          Math.max(curRound.unlockedLevel, currentLevel.level + 1)
         );
 
-        const allDone = nextCompleted.length >= STATE_LEVELS.length;
-        setPhase(allDone || currentLevel.level === STATE_LEVELS.length ? 'CAMPAIGN_COMPLETE' : 'WON');
+        const roundCleared = nextCompleted.length >= STATE_LEVELS.length;
+        const nextUnlockedRival = roundCleared
+          ? Math.min(6, Math.max(prev.unlockedRivalsByMode[activeMode], activeRivals + 1))
+          : prev.unlockedRivalsByMode[activeMode];
+
+        if (roundCleared && currentLevel.level === STATE_LEVELS.length) {
+          const target = getNextRoundTarget(activeMode, activeRivals);
+          setPhase(target ? 'ROUND_COMPLETE' : 'CAMPAIGN_COMPLETE');
+        } else if (roundCleared && curRound.completedSlugs.length < STATE_LEVELS.length) {
+          const target = getNextRoundTarget(activeMode, activeRivals);
+          setPhase(target ? 'ROUND_COMPLETE' : 'CAMPAIGN_COMPLETE');
+        } else {
+          setPhase('WON');
+        }
 
         return {
           ...prev,
-          unlockedLevel: nextUnlocked,
-          completedSlugs: nextCompleted,
-          bestTimes: {
-            ...prev.bestTimes,
-            [currentLevel.slug]: nextBest,
+          unlockedRivalsByMode: {
+            ...prev.unlockedRivalsByMode,
+            [activeMode]: nextUnlockedRival,
+          },
+          progress: {
+            ...prev.progress,
+            [activeMode]: {
+              ...prev.progress[activeMode],
+              [activeRivals]: {
+                unlockedLevel: nextUnlockedLvl,
+                completedSlugs: nextCompleted,
+                bestTimes: {
+                  ...curRound.bestTimes,
+                  [currentLevel.slug]: nextBest,
+                },
+              },
+            },
           },
         };
       });
     },
-    [currentLevel]
+    [currentLevel, save.selectedMode, save.selectedRivals]
   );
 
   const handleTogglePause = useCallback(() => {
@@ -200,6 +379,20 @@ export default function App() {
     }
   }, [currentLevel, startLevel]);
 
+  const activeSimMode = simRef.current?.difficultyMode ?? save.selectedMode;
+  const activeSimRivals = simRef.current?.rivalCount ?? save.selectedRivals;
+  const nextRoundTarget = getNextRoundTarget(activeSimMode, activeSimRivals);
+
+  const handleAdvanceRound = useCallback(() => {
+    if (!nextRoundTarget) return;
+    setSave((prev) => ({
+      ...prev,
+      selectedMode: nextRoundTarget.mode,
+      selectedRivals: nextRoundTarget.rivals,
+    }));
+    startLevel(STATE_LEVELS[0], save.playerColor, nextRoundTarget.mode, nextRoundTarget.rivals);
+  }, [nextRoundTarget, save.playerColor, startLevel]);
+
   const t = UI_TEXT[lang];
   const stateLabel = getStateDisplayName(currentLevel.slug, currentLevel.name, lang);
   const playerPal = FACTION_PALETTES[save.playerColor];
@@ -215,6 +408,8 @@ export default function App() {
             lang={lang}
             onToggleLang={handleToggleLang}
             onSelectColor={handleSelectColor}
+            onSelectMode={handleSelectMode}
+            onSelectRivals={handleSelectRivals}
             onPlayCurrent={() => startLevel(currentLevel)}
             onOpenCampaign={() => setShowCampaignModal(true)}
             onResetGame={handleResetGame}
@@ -229,8 +424,10 @@ export default function App() {
             muted={muted}
             lang={lang}
             playerColor={save.playerColor}
+            difficultyMode={activeSimMode}
+            rivalCount={activeSimRivals}
             onTogglePause={handleTogglePause}
-            onRestart={() => startLevel(currentLevel)}
+            onRestart={() => startLevel(currentLevel, save.playerColor, activeSimMode, activeSimRivals)}
             onOpenCampaign={() => setShowCampaignModal(true)}
             onToggleMute={handleToggleMute}
           />
@@ -276,15 +473,23 @@ export default function App() {
         </>
       )}
 
-      {(phase === 'WON' || phase === 'LOST' || phase === 'PAUSED' || phase === 'CAMPAIGN_COMPLETE') && (
+      {(phase === 'WON' ||
+        phase === 'LOST' ||
+        phase === 'PAUSED' ||
+        phase === 'ROUND_COMPLETE' ||
+        phase === 'CAMPAIGN_COMPLETE') && (
         <EndOverlay
           phase={phase}
           level={currentLevel}
           stats={stats}
           lang={lang}
+          difficultyMode={activeSimMode}
+          rivalCount={activeSimRivals}
+          nextRoundTarget={nextRoundTarget}
           hasNextLevel={currentLevel.level < STATE_LEVELS.length}
           onNextLevel={handleNextLevel}
-          onRetry={() => startLevel(currentLevel)}
+          onAdvanceRound={handleAdvanceRound}
+          onRetry={() => startLevel(currentLevel, save.playerColor, activeSimMode, activeSimRivals)}
           onResume={() => setPhase('PLAYING')}
           onOpenCampaign={() => setShowCampaignModal(true)}
         />
@@ -297,6 +502,8 @@ export default function App() {
           currentSlug={currentLevel.slug}
           onSelectLevel={(lvl) => startLevel(lvl)}
           onSelectColor={handleSelectColor}
+          onSelectMode={handleSelectMode}
+          onSelectRivals={handleSelectRivals}
           onToggleUnlockAll={() =>
             setSave((prev) => ({ ...prev, unlockAll: !prev.unlockAll }))
           }

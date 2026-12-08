@@ -9,8 +9,15 @@ import {
   Lang,
   UI_TEXT,
 } from '../i18n/translations';
-import { CampaignSave, FactionColorId, IndiaOverviewRegion, StateLevelConfig } from '../types/game';
+import {
+  CampaignSave,
+  DifficultyMode,
+  FactionColorId,
+  IndiaOverviewRegion,
+  StateLevelConfig,
+} from '../types/game';
 import { ColorPickerRow } from './ColorPickerRow';
+import { ModeAndTeamsPicker } from './ModeAndTeamsPicker';
 
 interface CampaignMapModalProps {
   save: CampaignSave;
@@ -18,6 +25,8 @@ interface CampaignMapModalProps {
   currentSlug: string;
   onSelectLevel: (level: StateLevelConfig) => void;
   onSelectColor: (color: FactionColorId) => void;
+  onSelectMode: (mode: DifficultyMode) => void;
+  onSelectRivals: (rivals: 1 | 2 | 3 | 4 | 5 | 6) => void;
   onToggleUnlockAll: () => void;
   onToggleLang: () => void;
   onResetGame: () => void;
@@ -30,6 +39,8 @@ export function CampaignMapModal({
   currentSlug,
   onSelectLevel,
   onSelectColor,
+  onSelectMode,
+  onSelectRivals,
   onToggleUnlockAll,
   onToggleLang,
   onResetGame,
@@ -52,11 +63,12 @@ export function CampaignMapModal({
     };
   }, []);
 
-  const completedSet = new Set(save.completedSlugs);
+  const roundProg = save.progress[save.selectedMode][save.selectedRivals];
+  const completedSet = new Set(roundProg.completedSlugs);
   const allConquered = completedSet.size >= STATE_LEVELS.length;
 
   const isUnlocked = (lvl: StateLevelConfig) =>
-    save.unlockAll || lvl.level <= save.unlockedLevel || completedSet.has(lvl.slug);
+    save.unlockAll || lvl.level <= roundProg.unlockedLevel || completedSet.has(lvl.slug);
 
   const hoveredStateLevel = hoveredName
     ? STATE_LEVELS.find((s) => s.name.toLowerCase() === hoveredName.toLowerCase())
@@ -348,12 +360,19 @@ export function CampaignMapModal({
           </div>
 
           {/* Right: Scrollable 28-State Progression List */}
-          <div className="lg:col-span-5 overflow-y-auto p-3 sm:p-4 space-y-2 bg-slate-950/60">
-            <div className="pb-2.5 border-b border-slate-800">
+          <div className="lg:col-span-5 overflow-y-auto p-3 sm:p-4 space-y-2.5 bg-slate-950/60">
+            <div className="pb-3 border-b border-slate-800 space-y-3">
               <ColorPickerRow
                 selectedColor={save.playerColor}
                 lang={lang}
                 onSelectColor={onSelectColor}
+              />
+              <ModeAndTeamsPicker
+                save={save}
+                lang={lang}
+                compact
+                onSelectMode={onSelectMode}
+                onSelectRivals={onSelectRivals}
               />
             </div>
 
@@ -366,7 +385,7 @@ export function CampaignMapModal({
               const conquered = completedSet.has(lvl.slug);
               const unlocked = isUnlocked(lvl);
               const active = lvl.slug === currentSlug;
-              const best = save.bestTimes[lvl.slug];
+              const best = roundProg.bestTimes[lvl.slug];
               const stateDisplay = getStateDisplayName(lvl.slug, lvl.name, lang);
               const diffLabel = getDifficultyLabel(lvl.difficulty, lang);
 
@@ -396,7 +415,7 @@ export function CampaignMapModal({
                       <span className="truncate">{stateDisplay}</span>
                     </div>
                     <div className="text-[11px] text-slate-400 pl-8 truncate">
-                      {diffLabel} · {t.rivalsCountLabel(lvl.aiFactionCount)} · {t.districtsLabel(lvl.officialDistrictCount)}
+                      {diffLabel} · {t.teamsLabel(save.selectedRivals)} · {t.districtsLabel(lvl.officialDistrictCount)}
                     </div>
                   </div>
 

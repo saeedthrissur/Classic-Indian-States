@@ -1,14 +1,18 @@
 import { ArrowRight, Map, RotateCcw, Trophy } from 'lucide-react';
-import { getStateDisplayName, Lang, UI_TEXT } from '../i18n/translations';
-import { GamePhase, GameStats, StateLevelConfig } from '../types/game';
+import { getModeLabel, getStateDisplayName, Lang, UI_TEXT } from '../i18n/translations';
+import { DifficultyMode, GamePhase, GameStats, StateLevelConfig } from '../types/game';
 
 interface EndOverlayProps {
-  phase: Extract<GamePhase, 'WON' | 'LOST' | 'PAUSED' | 'CAMPAIGN_COMPLETE'>;
+  phase: Extract<GamePhase, 'WON' | 'LOST' | 'PAUSED' | 'ROUND_COMPLETE' | 'CAMPAIGN_COMPLETE'>;
   level: StateLevelConfig;
   stats: GameStats;
   lang: Lang;
+  difficultyMode: DifficultyMode;
+  rivalCount: 1 | 2 | 3 | 4 | 5 | 6;
+  nextRoundTarget: { mode: DifficultyMode; rivals: 1 | 2 | 3 | 4 | 5 | 6 } | null;
   hasNextLevel: boolean;
   onNextLevel: () => void;
+  onAdvanceRound: () => void;
   onRetry: () => void;
   onResume: () => void;
   onOpenCampaign: () => void;
@@ -19,19 +23,25 @@ export function EndOverlay({
   level,
   stats,
   lang,
+  difficultyMode,
+  rivalCount,
+  nextRoundTarget,
   hasNextLevel,
   onNextLevel,
+  onAdvanceRound,
   onRetry,
   onResume,
   onOpenCampaign,
 }: EndOverlayProps) {
   const isWon = phase === 'WON';
+  const isRoundComplete = phase === 'ROUND_COMPLETE';
   const isCampaignComplete = phase === 'CAMPAIGN_COMPLETE';
   const isLost = phase === 'LOST';
   const isPaused = phase === 'PAUSED';
 
   const t = UI_TEXT[lang];
   const stateName = getStateDisplayName(level.slug, level.name, lang);
+  const modeName = getModeLabel(difficultyMode, lang);
 
   const mins = Math.floor(stats.elapsedSec / 60);
   const secs = Math.floor(stats.elapsedSec % 60);
@@ -40,7 +50,7 @@ export function EndOverlay({
   return (
     <div className="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-[#0F172A] border border-slate-700 rounded-lg p-6 sm:p-8 shadow-2xl space-y-6 text-center">
-        {isCampaignComplete && (
+        {(isCampaignComplete || isRoundComplete) && (
           <div className="mx-auto w-12 h-12 rounded-full bg-amber-500/20 border border-amber-400/50 flex items-center justify-center">
             <Trophy className="w-6 h-6 text-amber-400" />
           </div>
@@ -48,12 +58,12 @@ export function EndOverlay({
 
         <div className="space-y-2">
           <div className="text-xs font-mono tracking-wider text-slate-400 font-sans">
-            {t.levelShort(level.level, stateName)}
+            {t.levelShort(level.level, stateName)} · {modeName} · {t.teamsLabel(rivalCount)}
           </div>
 
           <h2
-            className={`font-display text-3xl sm:text-4xl font-bold tracking-tight ${
-              isCampaignComplete || isWon
+            className={`font-display text-2xl sm:text-4xl font-bold tracking-tight ${
+              isCampaignComplete || isRoundComplete || isWon
                 ? 'text-amber-400'
                 : isLost
                 ? 'text-red-400'
@@ -62,6 +72,8 @@ export function EndOverlay({
           >
             {isCampaignComplete
               ? t.endAkhand
+              : isRoundComplete
+              ? t.endRoundTitle(rivalCount + 1)
               : isWon
               ? t.endWon
               : isLost
@@ -72,6 +84,14 @@ export function EndOverlay({
           <p className="text-sm text-slate-300 leading-relaxed">
             {isCampaignComplete
               ? t.endAkhandDesc
+              : isRoundComplete
+              ? t.endRoundDesc(
+                  modeName,
+                  rivalCount + 1,
+                  nextRoundTarget && nextRoundTarget.mode === difficultyMode
+                    ? nextRoundTarget.rivals + 1
+                    : null
+                )
               : isWon
               ? t.endWonDesc(stateName)
               : isLost
@@ -103,7 +123,7 @@ export function EndOverlay({
         </div>
 
         {/* Action Buttons */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+        <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3">
           {isPaused && (
             <button
               type="button"
@@ -121,6 +141,21 @@ export function EndOverlay({
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
             >
               <span>{t.nextLevel}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+
+          {isRoundComplete && nextRoundTarget && (
+            <button
+              type="button"
+              onClick={onAdvanceRound}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <span>
+                {nextRoundTarget.mode === difficultyMode
+                  ? t.nextRoundBtn(nextRoundTarget.rivals + 1)
+                  : t.nextModeBtn(getModeLabel(nextRoundTarget.mode, lang))}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </button>
           )}

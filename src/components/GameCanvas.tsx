@@ -1,4 +1,4 @@
-import { Flame, Gauge, Maximize2, Minus, Plus, ShieldAlert } from 'lucide-react';
+import { Flame, Gauge, Layers, Maximize2, Minus, Plus, ShieldAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getPaletteForOwner } from '../data/factions';
 import {
@@ -91,12 +91,14 @@ export function GameCanvas({ simRef, phase, lang, onStatsTick, onOutcome }: Game
   const [zoomDisplay, setZoomDisplay] = useState(1);
   const [surgeUI, setSurgeUI] = useState({ active: 0, cooldown: 0 });
   const [aiClearedBanner, setAiClearedBanner] = useState(false);
+  const [allBasesSelected, setAllBasesSelected] = useState(false);
 
   // Reset zoom/pan cleanly whenever a new level loads
   useEffect(() => {
     viewRef.current = { zoom: 1, panX: 0, panY: 0 };
     setZoomDisplay(1);
     selectedIdsRef.current = [];
+    setAllBasesSelected(false);
   }, [simRef.current?.level.slug]);
 
   useEffect(() => {
@@ -193,6 +195,7 @@ export function GameCanvas({ simRef, phase, lang, onStatsTick, onOutcome }: Game
             cooldown: sim.surgeCooldownSec,
           });
           setAiClearedBanner(sim.aiEliminatedNotified && sim.outcome === 'PLAYING');
+          setAllBasesSelected(selectedIdsRef.current.length > 1);
           if (sim.speedMultiplier !== speed) {
             setSpeed(sim.speedMultiplier);
           }
@@ -579,11 +582,38 @@ export function GameCanvas({ simRef, phase, lang, onStatsTick, onOutcome }: Game
       </div>
 
       {/* Bottom-right Thumb-Friendly Tactical Controls */}
-      <div className="absolute bottom-4 right-4 flex items-center gap-2 z-10">
+      <div className="absolute bottom-4 right-4 flex items-center gap-1.5 sm:gap-2 z-10">
+        <button
+          type="button"
+          onClick={() => {
+            const sim = simRef.current;
+            if (!sim || phase !== 'PLAYING') return;
+            const playerIds = sim.nodes.filter((n) => n.owner === 'player').map((n) => n.id);
+            if (playerIds.length === 0) return;
+            if (selectedIdsRef.current.length === playerIds.length) {
+              selectedIdsRef.current = [];
+              setAllBasesSelected(false);
+            } else {
+              selectedIdsRef.current = playerIds;
+              setAllBasesSelected(true);
+            }
+          }}
+          disabled={phase !== 'PLAYING'}
+          className={`min-h-[44px] sm:min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+            allBasesSelected
+              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/70'
+              : 'bg-slate-950/90 text-slate-200 border-slate-700 hover:bg-slate-900'
+          }`}
+          title={t.allBasesBtn}
+        >
+          <Layers className="w-4 h-4" />
+          <span className="hidden xs:inline sm:inline">{t.allBasesBtn}</span>
+        </button>
+
         <button
           type="button"
           onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))}
-          className={`min-h-[44px] sm:min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-mono font-semibold rounded-lg border transition-colors cursor-pointer ${
+          className={`min-h-[44px] sm:min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-mono font-semibold rounded-lg border transition-colors cursor-pointer ${
             speed === 2
               ? 'bg-amber-500/20 text-amber-300 border-amber-500/60'
               : 'bg-slate-950/90 text-slate-200 border-slate-700 hover:bg-slate-900'
@@ -598,7 +628,7 @@ export function GameCanvas({ simRef, phase, lang, onStatsTick, onOutcome }: Game
           type="button"
           onClick={() => simRef.current && triggerSurge(simRef.current)}
           disabled={phase !== 'PLAYING' || surgeUI.cooldown > 0 || surgeUI.active > 0}
-          className={`min-h-[44px] sm:min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+          className={`min-h-[44px] sm:min-h-[40px] inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
             surgeUI.active > 0
               ? 'bg-amber-500 text-slate-950 border-amber-400'
               : surgeUI.cooldown > 0
@@ -956,7 +986,7 @@ function drawBattlefield(
       ctx.stroke();
     }
 
-    // Distinct shape per faction (Circle for player/neutral, Octagon ai1, Square ai2, Hexagon ai3)
+    // Distinct shape per faction (Circle player/neutral, Octagon ai1, Square ai2, Hexagon ai3, Diamond ai4, Pentagon ai5, Triangle ai6)
     ctx.fillStyle = palette.nodeFill;
     ctx.strokeStyle = palette.nodeRing;
     ctx.lineWidth = 2 * nodeScale;
@@ -985,6 +1015,40 @@ function drawBattlefield(
         const a = (i * Math.PI) / 3;
         const px = node.x + Math.cos(a) * (r * 1.04);
         const py = node.y + Math.sin(a) * (r * 1.04);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (node.owner === 'ai4') {
+      const dr = r * 1.12;
+      ctx.beginPath();
+      ctx.moveTo(node.x, node.y - dr);
+      ctx.lineTo(node.x + dr, node.y);
+      ctx.lineTo(node.x, node.y + dr);
+      ctx.lineTo(node.x - dr, node.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (node.owner === 'ai5') {
+      ctx.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const a = (i * 2 * Math.PI) / 5 - Math.PI / 2;
+        const px = node.x + Math.cos(a) * (r * 1.08);
+        const py = node.y + Math.sin(a) * (r * 1.08);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (node.owner === 'ai6') {
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const a = (i * 2 * Math.PI) / 3 - Math.PI / 2;
+        const px = node.x + Math.cos(a) * (r * 1.18);
+        const py = node.y + Math.sin(a) * (r * 1.18);
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }

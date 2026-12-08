@@ -1,12 +1,24 @@
-export type FactionColorId = 'amber' | 'blue' | 'emerald' | 'crimson' | 'violet';
+export type FactionColorId =
+  | 'amber'
+  | 'blue'
+  | 'emerald'
+  | 'crimson'
+  | 'violet'
+  | 'cyan'
+  | 'rose'
+  | 'orange'
+  | 'lime'
+  | 'indigo';
 
-export type AiFactionId = 'ai1' | 'ai2' | 'ai3';
+export type AiFactionId = 'ai1' | 'ai2' | 'ai3' | 'ai4' | 'ai5' | 'ai6';
 
 export type Faction = 'player' | 'neutral' | AiFactionId;
 
+export type DifficultyMode = 'beginner' | 'easy' | 'medium' | 'hard';
+
 export type DifficultyTier = 'Easy' | 'Normal' | 'Hard' | 'Very Hard';
 
-export type GamePhase = 'TITLE' | 'PLAYING' | 'PAUSED' | 'WON' | 'LOST' | 'CAMPAIGN_COMPLETE';
+export type GamePhase = 'TITLE' | 'PLAYING' | 'PAUSED' | 'WON' | 'LOST' | 'ROUND_COMPLETE' | 'CAMPAIGN_COMPLETE';
 
 export interface Point2D {
   x: number;
@@ -82,7 +94,7 @@ export interface StateLevelConfig {
   targetNodeCount: number;
   aiFactionCount: 1 | 2 | 3;
   playerStartNodes: number;
-  aiStartNodes: number; // total AI starting nodes distributed across aiFactionCount
+  aiStartNodes: number;
   playerStartTroops: number;
   aiStartTroops: number;
   neutralTroopsRange: [number, number];
@@ -101,11 +113,18 @@ export interface IndiaOverviewRegion {
   centroid: Point2D;
 }
 
-export interface CampaignSave {
+export interface RoundProgress {
   unlockedLevel: number;
   completedSlugs: string[];
-  unlockAll: boolean;
   bestTimes: Record<string, number>;
+}
+
+export interface CampaignSave {
+  selectedMode: DifficultyMode;
+  selectedRivals: 1 | 2 | 3 | 4 | 5 | 6; // 1 = 2 teams, ..., 6 = 7 teams
+  unlockedRivalsByMode: Record<DifficultyMode, number>; // highest unlocked rival count (1..6)
+  progress: Record<DifficultyMode, Record<number, RoundProgress>>;
+  unlockAll: boolean;
   playerColor: FactionColorId;
 }
 

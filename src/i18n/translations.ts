@@ -1,4 +1,4 @@
-import { DifficultyTier } from '../types/game';
+import { DifficultyMode, DifficultyTier } from '../types/game';
 
 export type Lang = 'ml' | 'en';
 
@@ -69,6 +69,31 @@ export function getDifficultyLabel(diff: DifficultyTier, lang: Lang): string {
   }
 }
 
+export function getModeLabel(mode: DifficultyMode, lang: Lang): string {
+  if (lang === 'en') {
+    switch (mode) {
+      case 'beginner':
+        return 'Beginner';
+      case 'easy':
+        return 'Easy';
+      case 'medium':
+        return 'Medium';
+      case 'hard':
+        return 'Hard';
+    }
+  }
+  switch (mode) {
+    case 'beginner':
+      return 'തുടക്കം';
+    case 'easy':
+      return 'ലളിതം';
+    case 'medium':
+      return 'സാധാരണം';
+    case 'hard':
+      return 'കഠിനം';
+  }
+}
+
 export const UI_TEXT = {
   ml: {
     brand: 'ഭാരത വിജയം',
@@ -76,7 +101,7 @@ export const UI_TEXT = {
     heroKicker: 'ക്ലാസിക് സൈനിക തന്ത്രഗെയിം · 28 ഇന്ത്യൻ സംസ്ഥാനങ്ങൾ',
     heroTitle: 'ഇരുപത്തിയെട്ട് സംസ്ഥാനങ്ങളും ഒന്നിപ്പിക്കൂ',
     heroDesc:
-      'ഇന്ത്യയിലെ സംസ്ഥാനങ്ങളുടെയും ജില്ലകളുടെയും യഥാർത്ഥ ഭൂപടത്തിൽ പട നയിക്കൂ. വിരൽ വലിച്ച് പകുതി സൈന്യത്തെ അയക്കൂ, പല താവളങ്ങളിൽ നിന്ന് ഒരുമിച്ച് ആക്രമിക്കൂ, ഗോവ മുതൽ ഉത്തർപ്രദേശ് വരെ വിജയം നേടൂ.',
+      'ഇന്ത്യയിലെ സംസ്ഥാനങ്ങളുടെയും ജില്ലകളുടെയും യഥാർത്ഥ ഭൂപടത്തിൽ പട നയിക്കൂ. വിരൽ വലിച്ച് പകുതി സൈന്യത്തെ അയക്കൂ; 2 മുതൽ 7 ടീമുകൾ വരെയുള്ള പോരാട്ടങ്ങളിൽ വിജയം നേടൂ.',
     continueLevel: (lvl: number, name: string) => `തുടരുക · ഘട്ടം ${lvl}: ${name}`,
     startLevel: (lvl: number, name: string) => `കളി തുടങ്ങുക · ഘട്ടം ${lvl}: ${name}`,
     allStatesBtn: '28 സംസ്ഥാനങ്ങൾ',
@@ -86,10 +111,10 @@ export const UI_TEXT = {
       'നിങ്ങളുടെ താവളത്തിൽ നിന്ന് മറ്റൊരു ജില്ലയിലേക്ക് വിരലോ മൗസോ വലിച്ചാൽ പകുതി സൈന്യം അങ്ങോട്ട് നീങ്ങും.',
     rule2Title: '02. പല താവളങ്ങളിൽ നിന്ന് ഒരുമിച്ച് ആക്രമണം',
     rule2Desc:
-      'വിരൽ വിടുന്നതിന് മുമ്പ് നിങ്ങളുടെ മറ്റ് താവളങ്ങളിലൂടെയും കടന്നുപോയാൽ, എല്ലാ താവളങ്ങളിൽ നിന്നും ഒരുമിച്ച് ആക്രമിക്കാം.',
-    rule3Title: '03. സൈനിക വളർച്ചയും പരിധിയും',
+      'വിരൽ വിടുന്നതിന് മുമ്പ് നിങ്ങളുടെ മറ്റ് താവളങ്ങളിലൂടെയും കടന്നുപോകുകയോ "എല്ലാ താവളങ്ങളും" അമർത്തുകയോ ചെയ്താൽ ഒരുമിച്ച് ആക്രമിക്കാം.',
+    rule3Title: '03. സൈനിക വളർച്ചയും ടീം ക്രമവും',
     rule3Desc:
-      'പിടിച്ചെടുത്ത ഓരോ ജില്ലയിലും സെക്കൻഡിൽ +1 സൈനികൻ വീതം 65 വരെ വളരും. സഹായ സൈന്യത്തെ അയച്ച് 65-ന് മുകളിലും ശേഖരിക്കാം.',
+      '2 ടീമുകൾ (1 ശത്രു) കൊണ്ട് തുടങ്ങി 28 സംസ്ഥാനങ്ങൾ നേടുമ്പോൾ 3, 4, 5, 6, 7 ടീമുകളിലേക്ക് കടക്കാം.',
     footerLeft: 'മൗസും ടച്ചും ഉപയോഗിക്കാം · വേഗത കൂട്ടാൻ Space അമർത്തുക',
     footerRight: '28 സംസ്ഥാനങ്ങളും 8 കേന്ദ്രഭരണ പ്രദേശങ്ങളും',
     levelShort: (lvl: number, name: string) => `ഘട്ടം ${lvl}/28 · ${name}`,
@@ -107,6 +132,7 @@ export const UI_TEXT = {
     troopsCount: (n: number) => `${n} സൈനികർ`,
     rivalEliminated: 'ശത്രുക്കൾ തോറ്റു · ബാക്കി നിഷ്പക്ഷ ജില്ലകൾ കൂടി പിടിച്ചെടുക്കൂ',
     surge: 'കുതിപ്പ്',
+    allBasesBtn: 'എല്ലാ താവളങ്ങളും',
     dragHint: 'സൈന്യത്തെ അയക്കാൻ വലിക്കുക',
     strikePreview: (n: number) => `ആക്രമണം ${n}`,
     reinforcePreview: (n: number) => `+${n} സഹായം`,
@@ -129,11 +155,18 @@ export const UI_TEXT = {
     endWon: 'നിങ്ങൾ ജയിച്ചു!',
     endLost: 'പരാജയപ്പെട്ടു',
     endPaused: 'കളി നിർത്തിവച്ചു',
+    endRoundTitle: (teams: number) => `${teams} ടീമുകളുടെ ഘട്ടം വിജയിച്ചു!`,
     endAkhand: 'അഖണ്ഡ ഭാരത വിജയം!',
     endWonDesc: (name: string) => `${name} പൂർണ്ണമായും നിങ്ങളുടെ നിയന്ത്രണത്തിലായി. അടുത്ത സംസ്ഥാനത്തേക്ക് മുന്നേറാം.`,
     endLostDesc: (name: string) => `${name} പോരാട്ടത്തിൽ ശത്രുക്കൾ മുന്നേറി. വീണ്ടും ശ്രമിക്കൂ.`,
     endPausedDesc: 'സൈന്യം കാത്തിരിക്കുന്നു. തയ്യാറാകുമ്പോൾ തുടരാം.',
-    endAkhandDesc: 'ഇരുപത്തിയെട്ട് ഇന്ത്യൻ സംസ്ഥാനങ്ങളും നിങ്ങളുടെ നേതൃത്വത്തിൽ ഒന്നിച്ചു!',
+    endRoundDesc: (modeName: string, teams: number, nextTeams: number | null) =>
+      nextTeams
+        ? `${modeName} മോഡിലെ ${teams} ടീമുകളുള്ള 28 സംസ്ഥാനങ്ങളും നിങ്ങൾ കീഴടക്കി! ഇനി ${nextTeams} ടീമുകളുള്ള അടുത്ത പോരാട്ടം തുറന്നു.`
+        : `${modeName} മോഡിലെ 7 ടീമുകളുള്ള 28 സംസ്ഥാനങ്ങളും നിങ്ങൾ കീഴടക്കി! അടുത്ത കഠിന മോഡിലേക്ക് മുന്നേറാം.`,
+    endAkhandDesc: 'എല്ലാ മോഡുകളിലെയും 28 ഇന്ത്യൻ സംസ്ഥാനങ്ങളും നിങ്ങളുടെ നേതൃത്വത്തിൽ ഒന്നിച്ചു!',
+    nextRoundBtn: (nextTeams: number) => `അടുത്തത്: ${nextTeams} ടീമുകൾ`,
+    nextModeBtn: (nextModeName: string) => `അടുത്ത മോഡ്: ${nextModeName}`,
     statTime: 'സമയം',
     statCaptures: 'പിടിച്ചടക്കിയവ',
     statSent: 'അയച്ച സൈന്യം',
@@ -154,6 +187,9 @@ export const UI_TEXT = {
     cancel: 'വേണ്ട',
     offlineMsg: 'ഓഫ്‌ലൈൻ മോഡ് · സേവ് ചെയ്ത ഭൂപടങ്ങൾ ഉപയോഗിക്കുന്നു',
     chooseColor: 'നിങ്ങളുടെ നിറം:',
+    modeTitle: 'കളി മോഡ്:',
+    teamsTitle: 'ടീമുകൾ (ശത്രുക്കൾ):',
+    teamsLabel: (rivals: number) => `${rivals + 1} ടീമുകൾ`,
     rivalsCountLabel: (n: number) => (n === 1 ? '1 എതിരാളി' : `${n} എതിരാളികൾ`),
   },
   en: {
@@ -162,7 +198,7 @@ export const UI_TEXT = {
     heroKicker: 'Classic Real-Time Strategy · 28 Indian States Campaign',
     heroTitle: 'Unify Every District Across All Twenty-Eight States',
     heroDesc:
-      'Command regional garrisons across real Indian state and district maps. Dispatch half your forces with a single drag, chain multi-base strikes, and conquer from Goa to Uttar Pradesh.',
+      'Command regional garrisons across real Indian state maps. Dispatch half your forces with a single drag, battle from 2 up to 7 teams, and conquer from Goa to Uttar Pradesh.',
     continueLevel: (lvl: number, name: string) => `Continue · Level ${lvl}: ${name}`,
     startLevel: (lvl: number, name: string) => `Start Campaign · Level ${lvl}: ${name}`,
     allStatesBtn: 'All 28 States Map',
@@ -172,10 +208,10 @@ export const UI_TEXT = {
       'Drag from any owned outpost to a neutral or rival district to march half of your current garrison.',
     rule2Title: '02. Multi-Base Strike Chains',
     rule2Desc:
-      'Sweep across multiple friendly outposts before releasing to launch a coordinated simultaneous assault.',
-    rule3Title: '03. Garrison Growth & Cap',
+      'Sweep across multiple friendly outposts or tap "All Bases" to launch a coordinated simultaneous assault.',
+    rule3Title: '03. Escalating Teams Progression',
     rule3Desc:
-      'Captured districts generate +1 troop/sec up to 65. Reinforce frontline forts above 65 to stockpile armies.',
+      'Start with 2 Teams (1 Rival). Clear all 28 states to unlock 3, 4, 5, 6, and 7 Teams across Beginner to Hard modes.',
     footerLeft: 'Mouse & Touch Drag Supported · Spacebar for Surge',
     footerRight: 'Official 28 States & 8 Union Territories Cartography',
     levelShort: (lvl: number, name: string) => `L${lvl}/28 · ${name}`,
@@ -191,8 +227,9 @@ export const UI_TEXT = {
     rivalTerritory: 'Rival Force',
     neutralTerritory: 'Neutral',
     troopsCount: (n: number) => `${n} troops`,
-    rivalEliminated: 'Rival eliminated · Capture remaining neutral districts',
+    rivalEliminated: 'Rivals eliminated · Capture remaining neutral districts',
     surge: 'Surge',
+    allBasesBtn: 'All Bases',
     dragHint: 'Drag to send 50% troops',
     strikePreview: (n: number) => `Strike ${n}`,
     reinforcePreview: (n: number) => `+${n} Reinforce`,
@@ -215,11 +252,18 @@ export const UI_TEXT = {
     endWon: 'YOU WON',
     endLost: 'DEFEATED',
     endPaused: 'BATTLE PAUSED',
+    endRoundTitle: (teams: number) => `${teams}-TEAM CAMPAIGN CLEARED!`,
     endAkhand: 'AKHAND BHARAT VICTORY',
     endWonDesc: (name: string) => `${name} is fully unified. Your garrisons stand ready for the next state.`,
     endLostDesc: (name: string) => `Rival forces overwhelmed your garrisons in ${name}. Regroup and strike again.`,
     endPausedDesc: 'Garrisons are holding position. Resume when ready.',
-    endAkhandDesc: 'All twenty-eight Indian States have been unified under your command.',
+    endRoundDesc: (modeName: string, teams: number, nextTeams: number | null) =>
+      nextTeams
+        ? `You conquered all 28 states with ${teams} Teams in ${modeName} mode! ${nextTeams} Teams is now unlocked.`
+        : `You conquered 7-Team mode across all 28 states in ${modeName}! Ready for the next difficulty mode.`,
+    endAkhandDesc: 'All twenty-eight Indian States across the ultimate campaign have been unified under your command.',
+    nextRoundBtn: (nextTeams: number) => `Next Round: ${nextTeams} Teams`,
+    nextModeBtn: (nextModeName: string) => `Next Mode: ${nextModeName}`,
     statTime: 'Duration',
     statCaptures: 'Captures',
     statSent: 'Troops Sent',
@@ -240,6 +284,10 @@ export const UI_TEXT = {
     cancel: 'Cancel',
     offlineMsg: 'Offline Mode · Using cached maps',
     chooseColor: 'Your Color:',
+    modeTitle: 'Difficulty Mode:',
+    teamsTitle: 'Teams (Rivals):',
+    teamsLabel: (rivals: number) => `${rivals + 1} Teams`,
     rivalsCountLabel: (n: number) => (n === 1 ? '1 Rival' : `${n} Rivals`),
   },
 } as const;
+

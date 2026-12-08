@@ -1,7 +1,13 @@
 import { Map, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { FACTION_PALETTES } from '../data/factions';
-import { getDifficultyLabel, getStateDisplayName, Lang, UI_TEXT } from '../i18n/translations';
-import { FactionColorId, GamePhase, GameStats, StateLevelConfig } from '../types/game';
+import { getModeLabel, getStateDisplayName, Lang, UI_TEXT } from '../i18n/translations';
+import {
+  DifficultyMode,
+  FactionColorId,
+  GamePhase,
+  GameStats,
+  StateLevelConfig,
+} from '../types/game';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface TopHudProps {
@@ -11,6 +17,8 @@ interface TopHudProps {
   muted: boolean;
   lang: Lang;
   playerColor: FactionColorId;
+  difficultyMode: DifficultyMode;
+  rivalCount: 1 | 2 | 3 | 4 | 5 | 6;
   onTogglePause: () => void;
   onRestart: () => void;
   onOpenCampaign: () => void;
@@ -24,6 +32,8 @@ export function TopHud({
   muted,
   lang,
   playerColor,
+  difficultyMode,
+  rivalCount,
   onTogglePause,
   onRestart,
   onOpenCampaign,
@@ -31,7 +41,7 @@ export function TopHud({
 }: TopHudProps) {
   const t = UI_TEXT[lang];
   const stateName = getStateDisplayName(level.slug, level.name, lang);
-  const diffLabel = getDifficultyLabel(level.difficulty, lang);
+  const modeLabel = getModeLabel(difficultyMode, lang);
   const playerPal = FACTION_PALETTES[playerColor];
 
   return (
@@ -51,7 +61,7 @@ export function TopHud({
           ·
         </span>
         <span className="text-xs text-slate-400 hidden xl:inline whitespace-nowrap">
-          {diffLabel} · {t.rivalsCountLabel(level.aiFactionCount)}
+          {modeLabel} · {t.teamsLabel(rivalCount)}
         </span>
       </div>
 

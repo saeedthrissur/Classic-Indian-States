@@ -1,6 +1,7 @@
 import { assignRivalColors, FACTION_PALETTES } from '../data/factions';
 import {
   AiFactionId,
+  DifficultyMode,
   Faction,
   FactionColorId,
   GameStats,
@@ -12,11 +13,57 @@ import {
 } from '../types/game';
 import { soundFX } from './sound';
 
+export interface ModeTuning {
+  aiProdMult: number;
+  aiThinkMult: number;
+  aiTroopMult: number;
+  playerBonusTroops: number;
+  aiMultiMult: number;
+  aggroBonus: number;
+}
+
+export const MODE_TUNING: Record<DifficultyMode, ModeTuning> = {
+  beginner: {
+    aiProdMult: 0.72,
+    aiThinkMult: 1.48,
+    aiTroopMult: 0.72,
+    playerBonusTroops: 4,
+    aiMultiMult: 0.35,
+    aggroBonus: -8,
+  },
+  easy: {
+    aiProdMult: 0.88,
+    aiThinkMult: 1.18,
+    aiTroopMult: 0.88,
+    playerBonusTroops: 2,
+    aiMultiMult: 0.7,
+    aggroBonus: -2,
+  },
+  medium: {
+    aiProdMult: 1.0,
+    aiThinkMult: 1.0,
+    aiTroopMult: 1.0,
+    playerBonusTroops: 0,
+    aiMultiMult: 1.0,
+    aggroBonus: 4,
+  },
+  hard: {
+    aiProdMult: 1.2,
+    aiThinkMult: 0.78,
+    aiTroopMult: 1.18,
+    playerBonusTroops: 0,
+    aiMultiMult: 1.25,
+    aggroBonus: 12,
+  },
+};
+
 export interface BattleSimulation {
   level: StateLevelConfig;
   mapData: StateMapData;
   playerColor: FactionColorId;
   aiColors: Record<AiFactionId, FactionColorId>;
+  difficultyMode: DifficultyMode;
+  rivalCount: 1 | 2 | 3 | 4 | 5 | 6;
   activeAiFactions: AiFactionId[];
   nodes: TerritoryNode[];
   squads: MarchingSquad[];
@@ -33,16 +80,23 @@ export interface BattleSimulation {
   nextId: number;
 }
 
-const ALL_AI_IDS: AiFactionId[] = ['ai1', 'ai2', 'ai3'];
+const ALL_AI_IDS: AiFactionId[] = ['ai1', 'ai2', 'ai3', 'ai4', 'ai5', 'ai6'];
 
 function pickStartingAssignments(
   rawNodes: StateMapData['nodes'],
-  playerCount: number,
-  aiTotalCount: number,
+  playerDesired: number,
+  aiDesiredTotal: number,
   aiFactions: AiFactionId[]
 ): { playerIdx: number[]; aiByFaction: Record<AiFactionId, number[]> } {
   const n = rawNodes.length;
-  const aiByFaction: Record<AiFactionId, number[]> = { ai1: [], ai2: [], ai3: [] };
+  const aiByFaction: Record<AiFactionId, number[]> = {
+    ai1: [],
+    ai2: [],
+    ai3: [],
+    ai4: [],
+    ai5: [],
+    ai6: [],
+  };
   if (n <= 1) return { playerIdx: [0], aiByFaction };
 
   // Pick player's primary stronghold on the western/southern flank
@@ -96,8 +150,16 @@ function pickStartingAssignments(
     }
   }
 
-  // Additional player starting bases near player's primary base
-  while (playerIdx.length < playerCount && taken.size < n) {
+  // Reserve neutral nodes where map size allows so expansion stays tactical
+  const reserveNeutral = Math.max(0, Math.min(n - taken.size, Math.floor(n * 0.3)));
+  const maxTotalOwned = Math.max(taken.size, n - reserveNeutral);
+
+  const playerTarget = Math.min(
+    playerDesired,
+    Math.max(1, Math.floor((maxTotalOwned - aiSeeds.length) / 2))
+  );
+
+  while (playerIdx.length < playerTarget && taken.size < maxTotalOwned) {
     let pick = -1;
     let bestScore = -Infinity;
     for (let i = 0; i < n; i++) {
@@ -118,9 +180,10 @@ function pickStartingAssignments(
   }
 
   // Distribute remaining AI starting nodes round-robin across active AI factions
+  const desiredAi = Math.max(aiFactions.length, aiDesiredTotal);
   let totalAssignedAI = aiSeeds.length;
   let rr = 0;
-  while (totalAssignedAI < aiTotalCount && taken.size < n) {
+  while (totalAssignedAI < desiredAi && taken.size < maxTotalOwned) {
     const fId = aiFactions[rr % aiFactions.length];
     const seedIdx = aiByFaction[fId][0] ?? bestA1;
     let pick = -1;
@@ -148,19 +211,26 @@ function pickStartingAssignments(
 export function createBattleSimulation(
   mapData: StateMapData,
   level: StateLevelConfig,
-  playerColor: FactionColorId = 'amber'
+  playerColor: FactionColorId = 'amber',
+  difficultyMode: DifficultyMode = 'easy',
+  rivalCount: 1 | 2 | 3 | 4 | 5 | 6 = 1
 ): BattleSimulation {
-  const activeAiFactions = ALL_AI_IDS.slice(0, level.aiFactionCount);
+  const maxPossibleRivals = Math.max(1, Math.min(6, mapData.nodes.length - 1));
+  const clampedRivals = Math.min(rivalCount, maxPossibleRivals) as 1 | 2 | 3 | 4 | 5 | 6;
+  const activeAiFactions = ALL_AI_IDS.slice(0, clampedRivals);
   const aiColors = assignRivalColors(playerColor);
+  const tuning = MODE_TUNING[difficultyMode];
 
   const { playerIdx, aiByFaction } = pickStartingAssignments(
     mapData.nodes,
     level.playerStartNodes,
-    level.aiStartNodes,
+    Math.max(clampedRivals, level.aiStartNodes),
     activeAiFactions
   );
   const pSet = new Set(playerIdx);
   const [minNeu, maxNeu] = level.neutralTroopsRange;
+  const aiStart = Math.max(5, Math.round(level.aiStartTroops * tuning.aiTroopMult));
+  const playerStart = level.playerStartTroops + tuning.playerBonusTroops;
 
   const nodes: TerritoryNode[] = mapData.nodes.map((raw, idx) => {
     let owner: Faction = 'neutral';
@@ -171,13 +241,13 @@ export function createBattleSimulation(
 
     if (pSet.has(idx)) {
       owner = 'player';
-      troops = level.playerStartTroops;
+      troops = playerStart;
       isCapital = idx === playerIdx[0];
     } else {
       for (const fId of activeAiFactions) {
         if (aiByFaction[fId].includes(idx)) {
           owner = fId;
-          troops = level.aiStartTroops;
+          troops = aiStart;
           isCapital = idx === aiByFaction[fId][0];
           break;
         }
@@ -195,11 +265,14 @@ export function createBattleSimulation(
     };
   });
 
-  // Stagger rival AI decision timers slightly so they feel natural and organic
+  const baseThink = level.aiThinkIntervalSec * tuning.aiThinkMult;
   const aiTimers: Record<AiFactionId, number> = {
-    ai1: level.aiThinkIntervalSec * 0.55,
-    ai2: level.aiThinkIntervalSec * 0.9,
-    ai3: level.aiThinkIntervalSec * 1.25,
+    ai1: baseThink * 0.55,
+    ai2: baseThink * 0.85,
+    ai3: baseThink * 1.15,
+    ai4: baseThink * 0.7,
+    ai5: baseThink * 1.0,
+    ai6: baseThink * 1.3,
   };
 
   return {
@@ -207,6 +280,8 @@ export function createBattleSimulation(
     mapData,
     playerColor,
     aiColors,
+    difficultyMode,
+    rivalCount: clampedRivals,
     activeAiFactions,
     nodes,
     squads: [],
@@ -302,6 +377,9 @@ function stepAIForFaction(sim: BattleSimulation, aiId: AiFactionId) {
   const aiNodes = sim.nodes.filter((n) => n.owner === aiId);
   if (aiNodes.length === 0) return;
 
+  const tuning = MODE_TUNING[sim.difficultyMode];
+  const multiChance = Math.min(0.95, sim.level.aiMultiStrikeChance * tuning.aiMultiMult);
+
   const readySources = aiNodes
     .filter((n) => n.troops >= sim.level.aiMinReserve)
     .sort((a, b) => b.troops - a.troops);
@@ -346,10 +424,8 @@ function stepAIForFaction(sim: BattleSimulation, aiId: AiFactionId) {
       continue;
     }
 
-    // Target is neutral, player, OR a rival AI faction!
     const effectiveAttack = Math.floor(primary.troops * 0.5);
-    const canMulti =
-      readySources.length >= 2 && Math.random() < sim.level.aiMultiStrikeChance;
+    const canMulti = readySources.length >= 2 && Math.random() < multiChance;
     const combinedAttack = canMulti
       ? effectiveAttack + Math.floor(readySources[1].troops * 0.5)
       : effectiveAttack;
@@ -365,13 +441,12 @@ function stepAIForFaction(sim: BattleSimulation, aiId: AiFactionId) {
         (isNeighbor ? 18 : 0) +
         (target.isCapital ? 15 : 0);
     } else {
-      // Slightly prioritize weak neighbors regardless of whether player or rival AI
       const baseAggro =
-        sim.level.difficulty === 'Very Hard'
-          ? 36
+        (sim.level.difficulty === 'Very Hard'
+          ? 34
           : sim.level.difficulty === 'Hard'
-          ? 28
-          : 18;
+          ? 26
+          : 18) + tuning.aggroBonus;
       const playerBias = target.owner === 'player' ? 4 : 0;
       score =
         baseAggro +
@@ -390,11 +465,7 @@ function stepAIForFaction(sim: BattleSimulation, aiId: AiFactionId) {
   const chosen = candidates[0].node;
 
   const launchIds: string[] = [primary.id];
-  if (
-    chosen.owner !== aiId &&
-    readySources.length >= 2 &&
-    Math.random() < sim.level.aiMultiStrikeChance
-  ) {
+  if (chosen.owner !== aiId && readySources.length >= 2 && Math.random() < multiChance) {
     const needed = chosen.troops + 6;
     let accum = Math.floor(primary.troops * 0.5);
     for (let i = 1; i < readySources.length && launchIds.length < 3; i++) {
@@ -416,6 +487,7 @@ export function stepBattleSimulation(sim: BattleSimulation, rawDtSec: number) {
 
   const dt = Math.min(0.05, rawDtSec) * sim.speedMultiplier;
   sim.elapsedSec += dt;
+  const tuning = MODE_TUNING[sim.difficultyMode];
 
   if (sim.surgeRemainingSec > 0) {
     sim.surgeRemainingSec = Math.max(0, sim.surgeRemainingSec - dt);
@@ -434,7 +506,7 @@ export function stepBattleSimulation(sim: BattleSimulation, rawDtSec: number) {
 
     let rate = node.prodRate;
     if (node.owner !== 'player') {
-      rate *= sim.level.aiProdMult;
+      rate *= sim.level.aiProdMult * tuning.aiProdMult;
     } else if (sim.surgeRemainingSec > 0) {
       rate *= 1.4;
     }
@@ -529,7 +601,8 @@ export function stepBattleSimulation(sim: BattleSimulation, rawDtSec: number) {
   for (const aiId of sim.activeAiFactions) {
     sim.aiTimers[aiId] -= dt;
     if (sim.aiTimers[aiId] <= 0) {
-      sim.aiTimers[aiId] = sim.level.aiThinkIntervalSec * (0.85 + Math.random() * 0.3);
+      sim.aiTimers[aiId] =
+        sim.level.aiThinkIntervalSec * tuning.aiThinkMult * (0.85 + Math.random() * 0.3);
       stepAIForFaction(sim, aiId);
     }
   }

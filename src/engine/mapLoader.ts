@@ -26,8 +26,16 @@ interface RawDistrict {
   fallbackNb?: number[];
 }
 
-function findPointInsideRing(ring: Point2D[], preferred: Point2D, others: Point2D[]): Point2D {
-  if (pointInRing(preferred, ring) && others.every((o) => Math.hypot(o.x - preferred.x, o.y - preferred.y) > 42)) {
+function findPointInsideRing(
+  ring: Point2D[],
+  preferred: Point2D,
+  others: Point2D[],
+  minSeparation = 42
+): Point2D {
+  if (
+    pointInRing(preferred, ring) &&
+    others.every((o) => Math.hypot(o.x - preferred.x, o.y - preferred.y) > minSeparation)
+  ) {
     return preferred;
   }
   let minX = Infinity,
@@ -42,11 +50,11 @@ function findPointInsideRing(ring: Point2D[], preferred: Point2D, others: Point2
   }
   let best = preferred;
   let bestScore = -Infinity;
-  for (let iy = 1; iy <= 12; iy++) {
-    for (let ix = 1; ix <= 12; ix++) {
+  for (let iy = 1; iy <= 14; iy++) {
+    for (let ix = 1; ix <= 14; ix++) {
       const cand = {
-        x: minX + ((maxX - minX) * ix) / 13,
-        y: minY + ((maxY - minY) * iy) / 13,
+        x: minX + ((maxX - minX) * ix) / 15,
+        y: minY + ((maxY - minY) * iy) / 15,
       };
       if (!pointInRing(cand, ring)) continue;
       const distPref = Math.hypot(cand.x - preferred.x, cand.y - preferred.y);
@@ -68,12 +76,9 @@ function buildSpecialOutposts(
   districtPolys: DistrictPoly[]
 ): StateMapData['nodes'] | null {
   if (slug === 'goa' && districtPolys.length >= 2) {
-    // North Goa & South Goa official polygons with 5 classic coastal & interior outposts
+    // North Goa & South Goa official polygons with 7 coastal & interior outposts (supports up to 7 teams)
     const north = districtPolys.find((d) => d.name.toLowerCase().includes('north')) || districtPolys[0];
     const south = districtPolys.find((d) => d.name.toLowerCase().includes('south')) || districtPolys[1];
-
-    const nBox = getBox(north.rings[0]);
-    const sBox = getBox(south.rings[0]);
 
     const placed: Point2D[] = [];
     const pick = (poly: DistrictPoly, rx: number, ry: number) => {
@@ -82,32 +87,32 @@ function buildSpecialOutposts(
         x: box.minX + (box.maxX - box.minX) * rx,
         y: box.minY + (box.maxY - box.minY) * ry,
       };
-      const pt = findPointInsideRing(poly.rings[0], pref, placed);
+      const pt = findPointInsideRing(poly.rings[0], pref, placed, 26);
       placed.push(pt);
       return pt;
     };
 
-    const pMapusa = pick(north, 0.36, 0.35);
-    const pPanaji = pick(north, 0.28, 0.72);
-    const pPonda = pick(north, 0.65, 0.68);
-    const pVasco = pick(south, 0.22, 0.30);
-    const pMargao = pick(south, 0.56, 0.60);
-
-    // Ensure districtPolys get readable boxes
-    void nBox;
-    void sBox;
+    const pPernem = pick(north, 0.28, 0.20);
+    const pMapusa = pick(north, 0.45, 0.45);
+    const pPanaji = pick(north, 0.25, 0.72);
+    const pPonda = pick(north, 0.68, 0.68);
+    const pVasco = pick(south, 0.22, 0.28);
+    const pMargao = pick(south, 0.56, 0.52);
+    const pCanacona = pick(south, 0.62, 0.85);
 
     return [
-      { id: 'goa-0', name: 'Mapusa', subDistricts: ['North Goa'], x: pMapusa.x, y: pMapusa.y, radius: 24, neighbors: ['goa-1', 'goa-2'] },
-      { id: 'goa-1', name: 'Panaji', subDistricts: ['North Goa'], x: pPanaji.x, y: pPanaji.y, radius: 26, neighbors: ['goa-0', 'goa-2', 'goa-3'] },
-      { id: 'goa-2', name: 'Ponda', subDistricts: ['North Goa'], x: pPonda.x, y: pPonda.y, radius: 23, neighbors: ['goa-0', 'goa-1', 'goa-4'] },
-      { id: 'goa-3', name: 'Vasco da Gama', subDistricts: ['South Goa'], x: pVasco.x, y: pVasco.y, radius: 24, neighbors: ['goa-1', 'goa-4'] },
-      { id: 'goa-4', name: 'Margao', subDistricts: ['South Goa'], x: pMargao.x, y: pMargao.y, radius: 25, neighbors: ['goa-2', 'goa-3'] },
+      { id: 'goa-0', name: 'Pernem', subDistricts: ['North Goa'], x: pPernem.x, y: pPernem.y, radius: 22, neighbors: ['goa-1', 'goa-2'] },
+      { id: 'goa-1', name: 'Mapusa', subDistricts: ['North Goa'], x: pMapusa.x, y: pMapusa.y, radius: 23, neighbors: ['goa-0', 'goa-2', 'goa-3'] },
+      { id: 'goa-2', name: 'Panaji', subDistricts: ['North Goa'], x: pPanaji.x, y: pPanaji.y, radius: 25, neighbors: ['goa-0', 'goa-1', 'goa-3', 'goa-4'] },
+      { id: 'goa-3', name: 'Ponda', subDistricts: ['North Goa'], x: pPonda.x, y: pPonda.y, radius: 23, neighbors: ['goa-1', 'goa-2', 'goa-5'] },
+      { id: 'goa-4', name: 'Vasco da Gama', subDistricts: ['South Goa'], x: pVasco.x, y: pVasco.y, radius: 23, neighbors: ['goa-2', 'goa-5'] },
+      { id: 'goa-5', name: 'Margao', subDistricts: ['South Goa'], x: pMargao.x, y: pMargao.y, radius: 24, neighbors: ['goa-3', 'goa-4', 'goa-6'] },
+      { id: 'goa-6', name: 'Canacona', subDistricts: ['South Goa'], x: pCanacona.x, y: pCanacona.y, radius: 22, neighbors: ['goa-5'] },
     ];
   }
 
   if (slug === 'sikkim' && districtPolys.length >= 4) {
-    // 4 official districts -> 6 mountain outposts across North, West, South, East Sikkim
+    // 4 official districts -> 7 mountain outposts across North, West, South, East Sikkim (supports up to 7 teams)
     const north = districtPolys.find((d) => d.name.toLowerCase().includes('north')) || districtPolys[0];
     const west = districtPolys.find((d) => d.name.toLowerCase().includes('west')) || districtPolys[1];
     const south = districtPolys.find((d) => d.name.toLowerCase().includes('south')) || districtPolys[2];
@@ -120,25 +125,27 @@ function buildSpecialOutposts(
         x: box.minX + (box.maxX - box.minX) * rx,
         y: box.minY + (box.maxY - box.minY) * ry,
       };
-      const pt = findPointInsideRing(poly.rings[0], pref, placed);
+      const pt = findPointInsideRing(poly.rings[0], pref, placed, 26);
       placed.push(pt);
       return pt;
     };
 
-    const pChungthang = pick(north, 0.45, 0.36);
-    const pMangan = pick(north, 0.46, 0.72);
+    const pLachen = pick(north, 0.35, 0.22);
+    const pChungthang = pick(north, 0.62, 0.45);
+    const pMangan = pick(north, 0.46, 0.74);
     const pGyalshing = pick(west, 0.45, 0.55);
     const pNamchi = pick(south, 0.5, 0.55);
     const pGangtok = pick(east, 0.45, 0.42);
-    const pPakyong = pick(east, 0.62, 0.72);
+    const pPakyong = pick(east, 0.65, 0.74);
 
     return [
-      { id: 'sk-0', name: 'Chungthang', subDistricts: ['North Sikkim'], x: pChungthang.x, y: pChungthang.y, radius: 22, neighbors: ['sk-1'] },
-      { id: 'sk-1', name: 'Mangan', subDistricts: ['North Sikkim'], x: pMangan.x, y: pMangan.y, radius: 23, neighbors: ['sk-0', 'sk-2', 'sk-4'] },
-      { id: 'sk-2', name: 'Gyalshing', subDistricts: ['West Sikkim'], x: pGyalshing.x, y: pGyalshing.y, radius: 23, neighbors: ['sk-1', 'sk-3'] },
-      { id: 'sk-3', name: 'Namchi', subDistricts: ['South Sikkim'], x: pNamchi.x, y: pNamchi.y, radius: 23, neighbors: ['sk-2', 'sk-4', 'sk-5'] },
-      { id: 'sk-4', name: 'Gangtok', subDistricts: ['East Sikkim'], x: pGangtok.x, y: pGangtok.y, radius: 25, neighbors: ['sk-1', 'sk-3', 'sk-5'] },
-      { id: 'sk-5', name: 'Pakyong', subDistricts: ['East Sikkim'], x: pPakyong.x, y: pPakyong.y, radius: 22, neighbors: ['sk-3', 'sk-4'] },
+      { id: 'sk-0', name: 'Lachen', subDistricts: ['North Sikkim'], x: pLachen.x, y: pLachen.y, radius: 21, neighbors: ['sk-1', 'sk-2'] },
+      { id: 'sk-1', name: 'Chungthang', subDistricts: ['North Sikkim'], x: pChungthang.x, y: pChungthang.y, radius: 22, neighbors: ['sk-0', 'sk-2'] },
+      { id: 'sk-2', name: 'Mangan', subDistricts: ['North Sikkim'], x: pMangan.x, y: pMangan.y, radius: 23, neighbors: ['sk-0', 'sk-1', 'sk-3', 'sk-5'] },
+      { id: 'sk-3', name: 'Gyalshing', subDistricts: ['West Sikkim'], x: pGyalshing.x, y: pGyalshing.y, radius: 23, neighbors: ['sk-2', 'sk-4'] },
+      { id: 'sk-4', name: 'Namchi', subDistricts: ['South Sikkim'], x: pNamchi.x, y: pNamchi.y, radius: 23, neighbors: ['sk-3', 'sk-5', 'sk-6'] },
+      { id: 'sk-5', name: 'Gangtok', subDistricts: ['East Sikkim'], x: pGangtok.x, y: pGangtok.y, radius: 24, neighbors: ['sk-2', 'sk-4', 'sk-6'] },
+      { id: 'sk-6', name: 'Pakyong', subDistricts: ['East Sikkim'], x: pPakyong.x, y: pPakyong.y, radius: 21, neighbors: ['sk-4', 'sk-5'] },
     ];
   }
   return null;
