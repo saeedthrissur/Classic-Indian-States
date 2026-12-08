@@ -1,4 +1,4 @@
-import { Flame, Gauge, ShieldAlert } from 'lucide-react';
+import { Flame, Gauge, Maximize2, Minus, Plus, ShieldAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   BattleSimulation,
@@ -25,11 +25,19 @@ interface DragState {
   startedClickOnly: boolean;
 }
 
+interface PanState {
+  active: boolean;
+  startClientX: number;
+  startClientY: number;
+  startPanX: number;
+  startPanY: number;
+}
+
 const FACTION_COLORS = {
   player: {
     polyFill: 'rgba(217, 119, 6, 0.30)',
-    polyHover: 'rgba(245, 158, 11, 0.42)',
-    polyBorder: 'rgba(251, 191, 36, 0.72)',
+    polyHover: 'rgba(245, 158, 11, 0.44)',
+    polyBorder: 'rgba(251, 191, 36, 0.78)',
     nodeFill: '#B45309',
     nodeInner: '#F59E0B',
     nodeRing: '#FDE68A',
@@ -37,8 +45,8 @@ const FACTION_COLORS = {
   },
   ai: {
     polyFill: 'rgba(185, 28, 28, 0.30)',
-    polyHover: 'rgba(220, 38, 38, 0.42)',
-    polyBorder: 'rgba(248, 113, 113, 0.70)',
+    polyHover: 'rgba(220, 38, 38, 0.44)',
+    polyBorder: 'rgba(248, 113, 113, 0.75)',
     nodeFill: '#991B1B',
     nodeInner: '#DC2626',
     nodeRing: '#FCA5A5',
@@ -46,14 +54,17 @@ const FACTION_COLORS = {
   },
   neutral: {
     polyFill: 'rgba(51, 65, 85, 0.42)',
-    polyHover: 'rgba(71, 85, 105, 0.56)',
-    polyBorder: 'rgba(148, 163, 184, 0.48)',
+    polyHover: 'rgba(71, 85, 105, 0.58)',
+    polyBorder: 'rgba(148, 163, 184, 0.52)',
     nodeFill: '#334155',
     nodeInner: '#475569',
     nodeRing: '#94A3B8',
     squad: '#CBD5E1',
   },
 };
+
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 3.5;
 
 export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -65,9 +76,36 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
     hoveredTargetId: null,
     startedClickOnly: false,
   });
+  const panRef = useRef<PanState>({
+    active: false,
+    startClientX: 0,
+    startClientY: 0,
+    startPanX: 0,
+    startPanY: 0,
+  });
+  const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStartRef = useRef<{
+    dist: number;
+    zoom: number;
+    panX: number;
+    panY: number;
+    midX: number;
+    midY: number;
+  } | null>(null);
+
+  const viewRef = useRef({ zoom: 1, panX: 0, panY: 0 });
   const selectedIdsRef = useRef<string[]>([]);
   const hoveredDistrictRef = useRef<DistrictPoly | null>(null);
-  const transformRef = useRef({ scale: 1, offsetX: 0, offsetY: 0, width: 1000, height: 700 });
+  const transformRef = useRef({
+    scale: 1,
+    baseScale: 1,
+    offsetX: 0,
+    offsetY: 0,
+    cssW: 1000,
+    cssH: 700,
+    mapW: 1000,
+    mapH: 700,
+  });
 
   const [hoveredInfo, setHoveredInfo] = useState<{
     sectorName: string;
@@ -76,17 +114,23 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
     troops: number;
   } | null>(null);
   const [speed, setSpeed] = useState<1 | 2>(1);
+  const [zoomDisplay, setZoomDisplay] = useState(1);
   const [surgeUI, setSurgeUI] = useState({ active: 0, cooldown: 0 });
   const [aiClearedBanner, setAiClearedBanner] = useState(false);
 
-  // Sync speed into sim
+  // Reset zoom/pan cleanly whenever a new level loads
+  useEffect(() => {
+    viewRef.current = { zoom: 1, panX: 0, panY: 0 };
+    setZoomDisplay(1);
+    selectedIdsRef.current = [];
+  }, [simRef.current?.level.slug]);
+
   useEffect(() => {
     if (simRef.current) {
       simRef.current.speedMultiplier = speed;
     }
   }, [speed, simRef]);
 
-  // Spacebar shortcut for Mobilize Surge
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Space' && phase === 'PLAYING' && simRef.current) {
@@ -97,6 +141,51 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [phase, simRef]);
+
+  const clampView = (zoom: number, panX: number, panY: number) => {
+    const z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
+    const { baseScale, cssW, cssH, mapW, mapH } = transformRef.current;
+    const totalW = mapW * baseScale * z;
+    const totalH = mapH * baseScale * z;
+    const maxPanX = Math.max(40, (totalW - cssW) * 0.55 + cssW * 0.15);
+    const maxPanY = Math.max(40, (totalH - cssH) * 0.55 + cssH * 0.15);
+
+    if (z <= 1.02) {
+      return { zoom: 1, panX: 0, panY: 0 };
+    }
+    return {
+      zoom: z,
+      panX: Math.max(-maxPanX, Math.min(maxPanX, panX)),
+      panY: Math.max(-maxPanY, Math.min(maxPanY, panY)),
+    };
+  };
+
+  const applyZoomFactor = (factor: number, anchorClientX?: number, anchorClientY?: number) => {
+    const cur = viewRef.current;
+    const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, cur.zoom * factor));
+    if (Math.abs(nextZoom - cur.zoom) < 0.005) return;
+
+    let nextPanX = cur.panX * (nextZoom / cur.zoom);
+    let nextPanY = cur.panY * (nextZoom / cur.zoom);
+
+    if (anchorClientX !== undefined && anchorClientY !== undefined && canvasRef.current) {
+      const rect = canvasRef.current.getBoundingClientRect();
+      const relX = anchorClientX - rect.left - rect.width / 2;
+      const relY = anchorClientY - rect.top - rect.height / 2;
+      const ratio = nextZoom / cur.zoom;
+      nextPanX = relX - (relX - cur.panX) * ratio;
+      nextPanY = relY - (relY - cur.panY) * ratio;
+    }
+
+    const clamped = clampView(nextZoom, nextPanX, nextPanY);
+    viewRef.current = clamped;
+    setZoomDisplay(Number(clamped.zoom.toFixed(2)));
+  };
+
+  const resetZoom = () => {
+    viewRef.current = { zoom: 1, panX: 0, panY: 0 };
+    setZoomDisplay(1);
+  };
 
   // Main 60fps simulation & render loop
   useEffect(() => {
@@ -135,7 +224,6 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
           }
         }
 
-        // Resize canvas sharply to container DPR
         const rect = container.getBoundingClientRect();
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const targetW = Math.max(1, Math.floor(rect.width * dpr));
@@ -157,6 +245,7 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
             selectedIdsRef.current,
             hoveredDistrictRef.current,
             now / 1000,
+            viewRef.current,
             transformRef
           );
         }
@@ -169,7 +258,6 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
     return () => cancelAnimationFrame(rafId);
   }, [phase, simRef, onStatsTick, onOutcome, speed]);
 
-  // Coordinate conversion helper
   const clientToMap = (clientX: number, clientY: number): Point2D => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
@@ -183,28 +271,6 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
     };
   };
 
-  const findNodeAt = (pt: Point2D, hitExtra = 16): TerritoryNode | null => {
-    const sim = simRef.current;
-    if (!sim) return null;
-    let best: TerritoryNode | null = null;
-    let bestD = Infinity;
-    for (const node of sim.nodes) {
-      const d = Math.hypot(node.x - pt.x, node.y - pt.y);
-      if (d <= node.radius + hitExtra && d < bestD) {
-        bestD = d;
-        best = node;
-      }
-    }
-    if (best) return best;
-
-    // Fallback: clicking anywhere inside a district polygon targets its sector node
-    const poly = findDistrictAt(pt);
-    if (poly) {
-      return sim.nodes.find((n) => n.id === poly.sectorId) || null;
-    }
-    return null;
-  };
-
   const findDistrictAt = (pt: Point2D): DistrictPoly | null => {
     const sim = simRef.current;
     if (!sim) return null;
@@ -216,13 +282,40 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
     return null;
   };
 
+  const findNodeAt = (pt: Point2D, hitExtraPx = 18): TerritoryNode | null => {
+    const sim = simRef.current;
+    if (!sim) return null;
+    const { scale, cssW } = transformRef.current;
+    const isPhone = cssW < 768;
+    const visualBoost = getVisualNodeScale(cssW, viewRef.current.zoom);
+    const extraInMap = hitExtraPx / Math.max(0.25, scale);
+
+    let best: TerritoryNode | null = null;
+    let bestD = Infinity;
+    for (const node of sim.nodes) {
+      const effRadius = node.radius * visualBoost;
+      const d = Math.hypot(node.x - pt.x, node.y - pt.y);
+      if (d <= effRadius + extraInMap * (isPhone ? 1.15 : 1) && d < bestD) {
+        bestD = d;
+        best = node;
+      }
+    }
+    if (best) return best;
+
+    const poly = findDistrictAt(pt);
+    if (poly) {
+      return sim.nodes.find((n) => n.id === poly.sectorId) || null;
+    }
+    return null;
+  };
+
   const updateHoverUI = (pt: Point2D) => {
     const sim = simRef.current;
     if (!sim) return;
     const dist = findDistrictAt(pt);
     hoveredDistrictRef.current = dist;
 
-    const node = findNodeAt(pt, 12);
+    const node = findNodeAt(pt, 14);
     if (node) {
       const ownerLabel =
         node.owner === 'player' ? 'Your Territory' : node.owner === 'ai' ? 'Rival Force' : 'Neutral';
@@ -251,21 +344,44 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (phase !== 'PLAYING' || !simRef.current) return;
     const canvas = canvasRef.current;
     if (canvas) {
       try {
         canvas.setPointerCapture(e.pointerId);
       } catch {
-        // Ignore if unsupported
+        // Ignore
       }
     }
 
-    const pt = clientToMap(e.clientX, e.clientY);
-    const hitNode = findNodeAt(pt, 18);
+    if (e.pointerType === 'touch') {
+      activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouchesRef.current.size === 2) {
+        // Cancel single-finger drag/pan and start 2-finger pinch zoom
+        dragRef.current.active = false;
+        dragRef.current.queuedIds = [];
+        panRef.current.active = false;
+        const pts = Array.from(activeTouchesRef.current.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        pinchStartRef.current = {
+          dist,
+          zoom: viewRef.current.zoom,
+          panX: viewRef.current.panX,
+          panY: viewRef.current.panY,
+          midX: (pts[0].x + pts[1].x) / 2,
+          midY: (pts[0].y + pts[1].y) / 2,
+        };
+        return;
+      }
+    }
 
-    // Accessible click-then-click fallback if player already had nodes selected
-    if (selectedIdsRef.current.length > 0 && hitNode && !hitNode.owner.includes('player')) {
+    if (phase !== 'PLAYING' || !simRef.current) return;
+
+    const pt = clientToMap(e.clientX, e.clientY);
+    const hitExtra = e.pointerType === 'touch' ? 24 : 16;
+    const hitNode = findNodeAt(pt, hitExtra);
+
+    // Click-then-click fallback if player already had friendly node(s) selected
+    if (selectedIdsRef.current.length > 0 && hitNode && hitNode.owner !== 'player') {
       dispatchTroops(simRef.current, selectedIdsRef.current, hitNode.id, 'player');
       selectedIdsRef.current = [];
       return;
@@ -280,15 +396,60 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
         startedClickOnly: true,
       };
     } else if (selectedIdsRef.current.length > 0 && hitNode) {
-      // Friendly reinforce via click-then-click
       dispatchTroops(simRef.current, selectedIdsRef.current, hitNode.id, 'player');
       selectedIdsRef.current = [];
     } else {
       selectedIdsRef.current = [];
+      // Start map pan when dragging empty space (or zoomed in)
+      if (viewRef.current.zoom > 1.01) {
+        panRef.current = {
+          active: true,
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          startPanX: viewRef.current.panX,
+          startPanY: viewRef.current.panY,
+        };
+      }
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'touch' && activeTouchesRef.current.has(e.pointerId)) {
+      activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouchesRef.current.size === 2 && pinchStartRef.current && canvasRef.current) {
+        const pts = Array.from(activeTouchesRef.current.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+        const ps = pinchStartRef.current;
+
+        const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, ps.zoom * (dist / ps.dist)));
+        const rect = canvasRef.current.getBoundingClientRect();
+        const relMidX = ps.midX - rect.left - rect.width / 2;
+        const relMidY = ps.midY - rect.top - rect.height / 2;
+        const ratio = nextZoom / ps.zoom;
+        const nextPanX = relMidX - (relMidX - ps.panX) * ratio + (midX - ps.midX);
+        const nextPanY = relMidY - (relMidY - ps.panY) * ratio + (midY - ps.midY);
+
+        const clamped = clampView(nextZoom, nextPanX, nextPanY);
+        viewRef.current = clamped;
+        setZoomDisplay(Number(clamped.zoom.toFixed(2)));
+        return;
+      }
+    }
+
+    if (panRef.current.active) {
+      const dx = e.clientX - panRef.current.startClientX;
+      const dy = e.clientY - panRef.current.startClientY;
+      const clamped = clampView(
+        viewRef.current.zoom,
+        panRef.current.startPanX + dx,
+        panRef.current.startPanY + dy
+      );
+      viewRef.current = clamped;
+      return;
+    }
+
     const pt = clientToMap(e.clientX, e.clientY);
     updateHoverUI(pt);
 
@@ -296,41 +457,48 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
     if (!drag.active || !simRef.current) return;
 
     drag.pointerMap = pt;
-    const hit = findNodeAt(pt, 18);
+    const hitExtra = e.pointerType === 'touch' ? 24 : 16;
+    const hit = findNodeAt(pt, hitExtra);
     drag.hoveredTargetId = hit ? hit.id : null;
 
     if (hit && hit.id !== drag.queuedIds[0]) {
       drag.startedClickOnly = false;
     }
 
-    // Multi-base drag dispatch: dragging over other friendly bases chains them into the strike
     if (hit && hit.owner === 'player' && !drag.queuedIds.includes(hit.id)) {
-      // Only add if they didn't intentionally pause on a final friendly reinforce target?
-      // Standard intuitive rule: dragging across friendly nodes chains them; releasing on the last one reinforces it if it's the final target OR wait:
-      // What if player wants to reinforce their own frontline node?
-      // Let's handle that cleanly: if you release on a node that's already in queuedIds and queuedIds.length > 1, exclude that target from sources and send from all OTHER queued bases to reinforce it!
       drag.queuedIds.push(hit.id);
     }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'touch') {
+      activeTouchesRef.current.delete(e.pointerId);
+      if (activeTouchesRef.current.size < 2) {
+        pinchStartRef.current = null;
+      }
+    }
+
+    if (panRef.current.active) {
+      panRef.current.active = false;
+      return;
+    }
+
     const drag = dragRef.current;
     const sim = simRef.current;
     if (!drag.active || !sim) return;
 
     const pt = clientToMap(e.clientX, e.clientY);
-    const target = findNodeAt(pt, 20);
+    const hitExtra = e.pointerType === 'touch' ? 26 : 18;
+    const target = findNodeAt(pt, hitExtra);
 
     if (target) {
       if (drag.queuedIds.length === 1 && target.id === drag.queuedIds[0]) {
-        // Single click toggle for click-to-send accessibility
         if (selectedIdsRef.current.includes(target.id)) {
           selectedIdsRef.current = [];
         } else {
           selectedIdsRef.current = [target.id];
         }
       } else {
-        // Dispatch from all queued bases (excluding target itself so multi-base reinforce works too!)
         const sources = drag.queuedIds.filter((id) => id !== target.id);
         if (sources.length > 0) {
           dispatchTroops(sim, sources, target.id, 'player');
@@ -350,6 +518,11 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
     };
   };
 
+  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+    applyZoomFactor(factor, e.clientX, e.clientY);
+  };
+
   return (
     <div ref={containerRef} className="relative flex-1 w-full h-full overflow-hidden bg-[#0F172A]">
       <canvas
@@ -358,6 +531,7 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
+        onWheel={handleWheel}
         onPointerLeave={() => {
           hoveredDistrictRef.current = null;
           setHoveredInfo(null);
@@ -365,10 +539,10 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
         className="w-full h-full block touch-none cursor-crosshair"
       />
 
-      {/* Quiet bottom-left District/Sector readout */}
+      {/* Top-left District/Sector readout (stays clear of bottom touch controls on phones) */}
       {hoveredInfo && (
-        <div className="pointer-events-none absolute bottom-4 left-4 bg-slate-950/90 border border-slate-700/80 rounded-md px-3 py-2 text-xs text-slate-200 shadow-lg">
-          <div className="font-semibold text-slate-100">
+        <div className="pointer-events-none absolute top-3 left-3 bg-slate-950/90 border border-slate-700/80 rounded-md px-3 py-2 text-xs text-slate-200 shadow-lg max-w-[240px]">
+          <div className="font-semibold text-slate-100 truncate">
             {hoveredInfo.sectorName}
             {hoveredInfo.districtName ? (
               <span className="text-slate-400 font-normal"> · {hoveredInfo.districtName}</span>
@@ -380,27 +554,64 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
         </div>
       )}
 
-      {/* AI eliminated reminder so final neutral sweep is clear */}
+      {/* AI eliminated reminder */}
       {aiClearedBanner && (
-        <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 bg-slate-950/90 border border-amber-500/40 rounded-md px-3.5 py-1.5 text-xs text-amber-300 font-medium shadow-md flex items-center gap-2">
-          <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <span>Rival garrisons eliminated · Capture remaining neutral districts to unify the state</span>
+        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 bg-slate-950/90 border border-amber-500/40 rounded-md px-3.5 py-1.5 text-xs text-amber-300 font-medium shadow-md flex items-center gap-2 whitespace-nowrap max-w-[92vw] truncate">
+          <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+          <span className="truncate">Rival eliminated · Capture remaining neutral districts</span>
         </div>
       )}
 
-      {/* Compact bottom-right Tactical Controls (Speed + Mobilize Surge) */}
+      {/* Bottom-left Thumb-Friendly Map Zoom Controls */}
+      <div className="absolute bottom-4 left-4 flex items-center gap-1.5 z-10 bg-slate-950/90 border border-slate-700/80 rounded-lg p-1 shadow-lg">
+        <button
+          type="button"
+          onClick={() => applyZoomFactor(1 / 1.35)}
+          disabled={zoomDisplay <= MIN_ZOOM}
+          aria-label="Zoom Out"
+          title="Zoom Out"
+          className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-md text-slate-200 hover:bg-slate-800 disabled:opacity-35 transition-colors cursor-pointer"
+        >
+          <Minus className="w-5 h-5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={resetZoom}
+          disabled={zoomDisplay <= MIN_ZOOM}
+          aria-label="Reset Map View"
+          title="Reset Zoom"
+          className="h-10 sm:h-9 px-2 inline-flex items-center justify-center gap-1 rounded-md text-xs font-mono tabular-nums text-slate-300 hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer"
+        >
+          <Maximize2 className="w-4 h-4 text-amber-400" />
+          <span>{Math.round(zoomDisplay * 100)}%</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => applyZoomFactor(1.35)}
+          disabled={zoomDisplay >= MAX_ZOOM}
+          aria-label="Zoom In"
+          title="Zoom In"
+          className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-md text-slate-200 hover:bg-slate-800 disabled:opacity-35 transition-colors cursor-pointer"
+        >
+          <Plus className="w-5 h-5" />
+        </button>
+      </div>
+
+      {/* Bottom-right Thumb-Friendly Tactical Controls */}
       <div className="absolute bottom-4 right-4 flex items-center gap-2 z-10">
         <button
           type="button"
           onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))}
-          className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-mono font-semibold rounded-md border transition-colors cursor-pointer ${
+          className={`min-h-[44px] sm:min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-mono font-semibold rounded-lg border transition-colors cursor-pointer ${
             speed === 2
               ? 'bg-amber-500/20 text-amber-300 border-amber-500/60'
-              : 'bg-slate-950/90 text-slate-300 border-slate-700 hover:bg-slate-900'
+              : 'bg-slate-950/90 text-slate-200 border-slate-700 hover:bg-slate-900'
           }`}
           title="Toggle Game Speed (1x / 2x)"
         >
-          <Gauge className="w-3.5 h-3.5" />
+          <Gauge className="w-4 h-4 sm:w-5 sm:h-5" />
           <span>{speed}x</span>
         </button>
 
@@ -408,7 +619,7 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
           type="button"
           onClick={() => simRef.current && triggerSurge(simRef.current)}
           disabled={phase !== 'PLAYING' || surgeUI.cooldown > 0 || surgeUI.active > 0}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+          className={`min-h-[44px] sm:min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
             surgeUI.active > 0
               ? 'bg-amber-500 text-slate-950 border-amber-400'
               : surgeUI.cooldown > 0
@@ -417,18 +628,25 @@ export function GameCanvas({ simRef, phase, onStatsTick, onOutcome }: GameCanvas
           }`}
           title="Boost troop march speed +50% and generation +40% for 5 seconds (Space)"
         >
-          <Flame className="w-3.5 h-3.5" />
+          <Flame className="w-4 h-4 sm:w-5 sm:h-5" />
           {surgeUI.active > 0 ? (
-            <span className="font-mono tabular-nums">Surge {surgeUI.active.toFixed(1)}s</span>
+            <span className="font-mono tabular-nums">{surgeUI.active.toFixed(1)}s</span>
           ) : surgeUI.cooldown > 0 ? (
-            <span className="font-mono tabular-nums">Surge {Math.ceil(surgeUI.cooldown)}s</span>
+            <span className="font-mono tabular-nums">{Math.ceil(surgeUI.cooldown)}s</span>
           ) : (
-            <span>Mobilize Surge</span>
+            <span>Surge</span>
           )}
         </button>
       </div>
     </div>
   );
+}
+
+function getVisualNodeScale(cssW: number, zoom: number): number {
+  // Make territory emblems noticeably larger & easier to tap/see on phones,
+  // while scaling down gently as the user zooms in so zoomed-in maps stay crisp
+  const phoneBoost = cssW < 520 ? 1.42 : cssW < 820 ? 1.24 : 1.06;
+  return phoneBoost / Math.pow(zoom, 0.42);
 }
 
 function drawBattlefield(
@@ -441,12 +659,16 @@ function drawBattlefield(
   selectedIds: string[],
   hoveredDist: DistrictPoly | null,
   timeSec: number,
+  view: { zoom: number; panX: number; panY: number },
   transformRef: React.MutableRefObject<{
     scale: number;
+    baseScale: number;
     offsetX: number;
     offsetY: number;
-    width: number;
-    height: number;
+    cssW: number;
+    cssH: number;
+    mapW: number;
+    mapH: number;
   }>
 ) {
   ctx.save();
@@ -456,28 +678,30 @@ function drawBattlefield(
   ctx.fillStyle = '#0F172A';
   ctx.fillRect(0, 0, cssW, cssH);
 
-  // Compute uniform fit transform from 1000x700 map space into canvas
   const mapW = sim.mapData.viewBox.width;
   const mapH = sim.mapData.viewBox.height;
-  const padX = Math.max(12, cssW * 0.02);
-  const padY = Math.max(12, cssH * 0.02);
-  const scale = Math.min((cssW - padX * 2) / mapW, (cssH - padY * 2) / mapH);
-  const offsetX = (cssW - mapW * scale) / 2;
-  const offsetY = (cssH - mapH * scale) / 2;
+  // Tighter padding on small phones so the state map uses maximum screen area
+  const padX = cssW < 640 ? 6 : Math.max(12, cssW * 0.02);
+  const padY = cssW < 640 ? 12 : Math.max(12, cssH * 0.02);
+  const baseScale = Math.min((cssW - padX * 2) / mapW, (cssH - padY * 2) / mapH);
+  const scale = baseScale * view.zoom;
 
-  transformRef.current = { scale, offsetX, offsetY, width: mapW, height: mapH };
+  const offsetX = cssW / 2 - (mapW * scale) / 2 + view.panX;
+  const offsetY = cssH / 2 - (mapH * scale) / 2 + view.panY;
+
+  transformRef.current = { scale, baseScale, offsetX, offsetY, cssW, cssH, mapW, mapH };
 
   // Subtle background coordinate graticule
-  ctx.strokeStyle = 'rgba(30, 41, 59, 0.7)';
+  ctx.strokeStyle = 'rgba(30, 41, 59, 0.72)';
   ctx.lineWidth = 1;
   const gridStep = 64;
-  for (let gx = (offsetX % gridStep); gx < cssW; gx += gridStep) {
+  for (let gx = ((offsetX % gridStep) + gridStep) % gridStep; gx < cssW; gx += gridStep) {
     ctx.beginPath();
     ctx.moveTo(gx, 0);
     ctx.lineTo(gx, cssH);
     ctx.stroke();
   }
-  for (let gy = (offsetY % gridStep); gy < cssH; gy += gridStep) {
+  for (let gy = ((offsetY % gridStep) + gridStep) % gridStep; gy < cssH; gy += gridStep) {
     ctx.beginPath();
     ctx.moveTo(0, gy);
     ctx.lineTo(cssW, gy);
@@ -488,6 +712,8 @@ function drawBattlefield(
   ctx.scale(scale, scale);
 
   const nodeById = new Map(sim.nodes.map((n) => [n.id, n]));
+  const nodeScale = getVisualNodeScale(cssW, view.zoom);
+  const squadScale = (cssW < 640 ? 1.45 : 1.15) / Math.pow(view.zoom, 0.35);
 
   // 2. Render District Polygons with Faction Shading
   for (const poly of sim.mapData.districtPolys) {
@@ -509,15 +735,15 @@ function drawBattlefield(
     ctx.fillStyle = isHovered ? palette.polyHover : palette.polyFill;
     ctx.fill();
     ctx.strokeStyle = palette.polyBorder;
-    ctx.lineWidth = 1.15 / scale;
+    ctx.lineWidth = 1.35 / scale;
     ctx.stroke();
   }
 
   // 3. Strategic corridor lines between neighboring territory nodes
   ctx.save();
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
-  ctx.lineWidth = 1.3;
-  ctx.setLineDash([4, 5]);
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+  ctx.lineWidth = 1.4 / Math.pow(view.zoom, 0.4);
+  ctx.setLineDash([5, 5]);
   const drawnEdges = new Set<string>();
   for (const node of sim.nodes) {
     for (const nbId of node.neighbors) {
@@ -546,9 +772,9 @@ function drawBattlefield(
       const hy = pNode.y + (nNode.y - pNode.y) * pulseT;
 
       ctx.save();
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([7, 6]);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.78)';
+      ctx.lineWidth = 3.2;
+      ctx.setLineDash([8, 6]);
       ctx.beginPath();
       ctx.moveTo(pNode.x, pNode.y);
       ctx.lineTo(nNode.x, nNode.y);
@@ -557,13 +783,16 @@ function drawBattlefield(
       ctx.setLineDash([]);
       ctx.fillStyle = '#FBBF24';
       ctx.beginPath();
-      ctx.arc(hx, hy, 5.5, 0, Math.PI * 2);
+      ctx.arc(hx, hy, 7 * nodeScale, 0, Math.PI * 2);
       ctx.fill();
 
       const midX = (pNode.x + nNode.x) / 2;
-      const midY = (pNode.y + nNode.y) / 2 - 16;
-      ctx.font = '600 13px "Plus Jakarta Sans", system-ui, sans-serif';
+      const midY = (pNode.y + nNode.y) / 2 - 20 * nodeScale;
+      ctx.font = `700 ${Math.round(14 * nodeScale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
       ctx.textAlign = 'center';
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 4;
+      ctx.strokeText('Drag to send 50% troops', midX, midY);
       ctx.fillStyle = '#FDE68A';
       ctx.fillText('Drag to send 50% troops', midX, midY);
       ctx.restore();
@@ -574,21 +803,24 @@ function drawBattlefield(
   for (const p of sim.pulses) {
     const t = p.age / p.duration;
     const alpha = Math.max(0, 1 - t);
-    const r = 10 + p.maxRadius * t;
+    const r = (12 + p.maxRadius * t) * nodeScale;
     ctx.save();
     ctx.strokeStyle = p.color;
-    ctx.globalAlpha = alpha * 0.75;
-    ctx.lineWidth = 2.5;
+    ctx.globalAlpha = alpha * 0.8;
+    ctx.lineWidth = 3 * nodeScale;
     ctx.beginPath();
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
     ctx.stroke();
 
     if (p.label) {
       ctx.globalAlpha = alpha;
-      ctx.font = '700 12px "JetBrains Mono", monospace';
+      ctx.font = `700 ${Math.round(13 * nodeScale)}px "JetBrains Mono", monospace`;
       ctx.textAlign = 'center';
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 3.5;
+      ctx.strokeText(p.label, p.x, p.y - 26 * nodeScale - t * 20);
       ctx.fillStyle = p.color;
-      ctx.fillText(p.label, p.x, p.y - 24 - t * 18);
+      ctx.fillText(p.label, p.x, p.y - 26 * nodeScale - t * 20);
     }
     ctx.restore();
   }
@@ -614,10 +846,10 @@ function drawBattlefield(
         ? targetNode.owner === 'player'
           ? '#34D399'
           : '#FBBF24'
-        : 'rgba(251, 191, 36, 0.8)';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([8, 6]);
-      ctx.lineDashOffset = -timeSec * 45;
+        : 'rgba(251, 191, 36, 0.88)';
+      ctx.lineWidth = 3.5 * nodeScale;
+      ctx.setLineDash([9, 6]);
+      ctx.lineDashOffset = -timeSec * 48;
       ctx.beginPath();
       ctx.moveTo(sNode.x, sNode.y);
       ctx.lineTo(dest.x, dest.y);
@@ -626,116 +858,125 @@ function drawBattlefield(
     }
 
     if (targetNode && sources.length > 0) {
-      // Highlight target ring
+      const targetR = targetNode.radius * nodeScale;
       ctx.save();
       ctx.strokeStyle = targetNode.owner === 'player' ? '#34D399' : '#FBBF24';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5 * nodeScale;
       ctx.beginPath();
-      ctx.arc(targetNode.x, targetNode.y, targetNode.radius + 7, 0, Math.PI * 2);
+      ctx.arc(targetNode.x, targetNode.y, targetR + 8 * nodeScale, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Exact queued dispatch preview label
       const actionLabel =
         targetNode.owner === 'player' ? `+${totalPreview} Reinforce` : `Strike ${totalPreview}`;
-      ctx.font = '700 12px "JetBrains Mono", monospace';
+      ctx.font = `700 ${Math.round(13 * nodeScale)}px "JetBrains Mono", monospace`;
       ctx.textAlign = 'center';
       ctx.fillStyle = '#0F172A';
-      const w = ctx.measureText(actionLabel).width + 14;
-      ctx.fillRect(targetNode.x - w / 2, targetNode.y - targetNode.radius - 30, w, 20);
+      const w = ctx.measureText(actionLabel).width + 18;
+      const h = 22 * nodeScale;
+      ctx.fillRect(targetNode.x - w / 2, targetNode.y - targetR - h - 12, w, h);
       ctx.strokeStyle = '#FBBF24';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(targetNode.x - w / 2, targetNode.y - targetNode.radius - 30, w, 20);
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(targetNode.x - w / 2, targetNode.y - targetR - h - 12, w, h);
       ctx.fillStyle = '#FDE68A';
-      ctx.fillText(actionLabel, targetNode.x, targetNode.y - targetNode.radius - 16);
+      ctx.textBaseline = 'middle';
+      ctx.fillText(actionLabel, targetNode.x, targetNode.y - targetR - h / 2 - 12);
       ctx.restore();
     }
   }
 
-  // 7. Marching Troop Squads
+  // 7. Marching Troop Squads (Larger, crisp battalion arrows/bullets + troop badges)
   for (const sq of sim.squads) {
     const x = sq.startX + (sq.targetX - sq.startX) * sq.progress;
     const y = sq.startY + (sq.targetY - sq.startY) * sq.progress;
     const angle = Math.atan2(sq.targetY - sq.startY, sq.targetX - sq.startX);
     const color = FACTION_COLORS[sq.owner].squad;
+    const sz = squadScale;
 
     ctx.save();
-    // Motion trail
+    // Bright tactical wake trail
     ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.35;
-    ctx.lineWidth = 3;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 4.2 * sz;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(x - Math.cos(angle) * 18, y - Math.sin(angle) * 18);
+    ctx.moveTo(x - Math.cos(angle) * 24 * sz, y - Math.sin(angle) * 24 * sz);
     ctx.lineTo(x, y);
     ctx.stroke();
 
-    // Squad chevron marker
+    // Large crisp battalion arrowhead / bullet token
     ctx.globalAlpha = 1;
     ctx.translate(x, y);
     ctx.rotate(angle);
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.moveTo(10, 0);
-    ctx.lineTo(-7, -7);
-    ctx.lineTo(-4, 0);
-    ctx.lineTo(-7, 7);
+    ctx.moveTo(13 * sz, 0);
+    ctx.lineTo(-9 * sz, -9 * sz);
+    ctx.lineTo(-5 * sz, 0);
+    ctx.lineTo(-9 * sz, 9 * sz);
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 2 * sz;
     ctx.stroke();
+
+    // Inner bright core dot
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(1 * sz, 0, 2.4 * sz, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
 
-    // Troop count badge above squad
+    // Clear troop count badge above marching battalion
     ctx.save();
-    ctx.font = '700 11px "JetBrains Mono", monospace';
+    ctx.font = `700 ${Math.round(12 * sz)}px "JetBrains Mono", monospace`;
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#0F172A';
-    ctx.fillText(String(sq.troops), x + 1, y - 10);
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 4;
+    ctx.strokeText(String(sq.troops), x, y - 13 * sz);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(String(sq.troops), x, y - 11);
+    ctx.fillText(String(sq.troops), x, y - 13 * sz);
     ctx.restore();
   }
 
-  // 8. Territory Garrison Nodes
+  // 8. Territory Garrison Nodes (Scaled up cleanly for phone legibility)
   for (const node of sim.nodes) {
     const palette = FACTION_COLORS[node.owner];
     const isQueued = activeQueue.includes(node.id);
-    const r = node.radius;
+    const r = node.radius * nodeScale;
 
     ctx.save();
 
     // Queued / selected outer glow ring
     if (isQueued) {
       ctx.strokeStyle = '#FDE68A';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5 * nodeScale;
       ctx.beginPath();
-      ctx.arc(node.x, node.y, r + 6, 0, Math.PI * 2);
+      ctx.arc(node.x, node.y, r + 7 * nodeScale, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     // Native Cap Ring (0..65)
     const capFrac = Math.min(1, node.troops / node.cap);
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.lineWidth = 4.5 * nodeScale;
     ctx.beginPath();
-    ctx.arc(node.x, node.y, r + 2, 0, Math.PI * 2);
+    ctx.arc(node.x, node.y, r + 2.5 * nodeScale, 0, Math.PI * 2);
     ctx.stroke();
 
     if (node.owner !== 'neutral') {
       ctx.strokeStyle = node.troops > node.cap ? '#34D399' : palette.nodeRing;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 3 * nodeScale;
       ctx.beginPath();
-      ctx.arc(node.x, node.y, r + 2, -Math.PI / 2, -Math.PI / 2 + capFrac * Math.PI * 2);
+      ctx.arc(node.x, node.y, r + 2.5 * nodeScale, -Math.PI / 2, -Math.PI / 2 + capFrac * Math.PI * 2);
       ctx.stroke();
     }
 
-    // Distinct shape per faction (Non-Hue-Only signaling)
+    // Distinct shape per faction
     ctx.fillStyle = palette.nodeFill;
     ctx.strokeStyle = palette.nodeRing;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 2 * nodeScale;
 
     if (node.owner === 'ai') {
-      // Bastion Octagon for AI
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
         const a = (i * Math.PI) / 4 + Math.PI / 8;
@@ -748,46 +989,77 @@ function drawBattlefield(
       ctx.fill();
       ctx.stroke();
     } else {
-      // Crisp Shield Circle for Player & Neutral
       ctx.beginPath();
       ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
 
-    // Inner fill
+    // Inner medallion
     ctx.fillStyle = palette.nodeInner;
     ctx.beginPath();
-    ctx.arc(node.x, node.y, r * 0.78, 0, Math.PI * 2);
+    ctx.arc(node.x, node.y, r * 0.8, 0, Math.PI * 2);
     ctx.fill();
 
-    // Capital crown dot if key hub (1.3x generation)
-    if (node.isCapital) {
-      ctx.fillStyle = '#FEF08A';
+    // Subtle faction crest icon watermark inside top of medallion (Star for player, Diamond for AI)
+    if (node.owner === 'player') {
+      ctx.fillStyle = 'rgba(254, 243, 199, 0.35)';
       ctx.beginPath();
-      ctx.moveTo(node.x - 5, node.y - r - 3);
-      ctx.lineTo(node.x - 3, node.y - r - 8);
-      ctx.lineTo(node.x, node.y - r - 4);
-      ctx.lineTo(node.x + 3, node.y - r - 8);
-      ctx.lineTo(node.x + 5, node.y - r - 3);
+      ctx.moveTo(node.x, node.y - r * 0.62);
+      ctx.lineTo(node.x + r * 0.22, node.y - r * 0.36);
+      ctx.lineTo(node.x - r * 0.22, node.y - r * 0.36);
+      ctx.closePath();
+      ctx.fill();
+    } else if (node.owner === 'ai') {
+      ctx.fillStyle = 'rgba(254, 202, 202, 0.30)';
+      ctx.beginPath();
+      ctx.moveTo(node.x, node.y - r * 0.62);
+      ctx.lineTo(node.x + r * 0.18, node.y - r * 0.44);
+      ctx.lineTo(node.x, node.y - r * 0.28);
+      ctx.lineTo(node.x - r * 0.18, node.y - r * 0.44);
       ctx.closePath();
       ctx.fill();
     }
 
-    // Tabular troop number centered inside node
-    ctx.font = `700 ${r > 20 ? 13 : 11}px "JetBrains Mono", monospace`;
+    // Capital crown badge (1.3x generation)
+    if (node.isCapital) {
+      const cw = 6.5 * nodeScale;
+      const ch = 6 * nodeScale;
+      const cy = node.y - r - 4 * nodeScale;
+      ctx.fillStyle = '#FEF08A';
+      ctx.strokeStyle = '#78350F';
+      ctx.lineWidth = 1 * nodeScale;
+      ctx.beginPath();
+      ctx.moveTo(node.x - cw, cy);
+      ctx.lineTo(node.x - cw * 0.55, cy - ch);
+      ctx.lineTo(node.x, cy - ch * 0.35);
+      ctx.lineTo(node.x + cw * 0.55, cy - ch);
+      ctx.lineTo(node.x + cw, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Bold tabular troop number
+    const numFontSize = Math.round((node.radius > 20 ? 13.5 : 12) * nodeScale);
+    ctx.font = `700 ${numFontSize}px "JetBrains Mono", monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.lineWidth = 2.5 * nodeScale;
+    ctx.strokeText(String(node.troops), node.x, node.y + 1);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(String(node.troops), node.x, node.y + 0.5);
+    ctx.fillText(String(node.troops), node.x, node.y + 1);
 
-    // Territory / District name label below node
-    ctx.font = '600 10.5px "Plus Jakarta Sans", system-ui, sans-serif';
+    // Crisp readable district/sector name below node
+    const lblFontSize = Math.round(11 * nodeScale);
+    ctx.font = `600 ${lblFontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
     ctx.textBaseline = 'top';
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-    ctx.fillText(node.name, node.x + 1, node.y + r + 5);
-    ctx.fillStyle = node.owner === 'player' ? '#FEF3C7' : node.owner === 'ai' ? '#FECACA' : '#CBD5E1';
-    ctx.fillText(node.name, node.x, node.y + r + 4);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.95)';
+    ctx.lineWidth = 3.5 * nodeScale;
+    ctx.strokeText(node.name, node.x, node.y + r + 5 * nodeScale);
+    ctx.fillStyle = node.owner === 'player' ? '#FEF3C7' : node.owner === 'ai' ? '#FECACA' : '#E2E8F0';
+    ctx.fillText(node.name, node.x, node.y + r + 5 * nodeScale);
 
     ctx.restore();
   }

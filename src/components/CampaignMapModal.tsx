@@ -1,4 +1,4 @@
-import { Check, Lock, Trophy, Unlock, X } from 'lucide-react';
+import { Check, Lock, Maximize2, Minus, Plus, Trophy, Unlock, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { STATE_LEVELS, STATE_BY_SLUG, UNION_TERRITORIES } from '../data/campaignLevels';
 import { loadIndiaOverviewMap } from '../engine/mapLoader';
@@ -21,6 +21,7 @@ export function CampaignMapModal({
 }: CampaignMapModalProps) {
   const [regions, setRegions] = useState<IndiaOverviewRegion[]>([]);
   const [hoveredName, setHoveredName] = useState<string | null>(null);
+  const [mapZoom, setMapZoom] = useState(1);
 
   useEffect(() => {
     let active = true;
@@ -101,9 +102,13 @@ export function CampaignMapModal({
         {/* Body: Left Interactive India SVG + Right 28-State List */}
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
           {/* Left: Full India Map (28 States + 8 Union Territories) */}
-          <div className="lg:col-span-7 relative bg-[#111C31] border-b lg:border-b-0 lg:border-r border-slate-800 flex items-center justify-center p-4 min-h-[280px]">
+          <div className="lg:col-span-7 relative bg-[#111C31] border-b lg:border-b-0 lg:border-r border-slate-800 flex items-center justify-center p-2 sm:p-4 min-h-[300px] overflow-auto">
             {regions.length > 0 ? (
-              <svg viewBox="0 0 760 820" className="w-full h-full max-h-[68vh] select-none">
+              <svg
+                viewBox="0 0 760 820"
+                style={{ transform: `scale(${mapZoom})`, transformOrigin: 'center center' }}
+                className="w-full h-full max-h-[68vh] select-none transition-transform duration-150"
+              >
                 <defs>
                   <pattern
                     id="utHatch"
@@ -183,20 +188,20 @@ export function CampaignMapModal({
                       <circle
                         cx={reg.centroid.x}
                         cy={reg.centroid.y}
-                        r={9}
+                        r={11.5}
                         fill={conquered ? '#FEF3C7' : '#0F172A'}
-                        fillOpacity={conquered ? 0.95 : 0.8}
-                        stroke={conquered ? '#B45309' : '#64748B'}
-                        strokeWidth={1}
+                        fillOpacity={conquered ? 0.96 : 0.88}
+                        stroke={conquered ? '#B45309' : '#94A3B8'}
+                        strokeWidth={1.3}
                       />
                       <text
                         x={reg.centroid.x}
-                        y={reg.centroid.y + 3.2}
+                        y={reg.centroid.y + 3.8}
                         textAnchor="middle"
-                        fontSize="9"
+                        fontSize="10.5"
                         fontWeight="700"
                         fontFamily="JetBrains Mono, monospace"
-                        fill={conquered ? '#78350F' : '#E2E8F0'}
+                        fill={conquered ? '#78350F' : '#F8FAFC'}
                       >
                         {lvl.level}
                       </text>
@@ -229,6 +234,37 @@ export function CampaignMapModal({
                 ) : null}
               </div>
             )}
+
+            {/* Overview Map Zoom Buttons */}
+            <div className="absolute top-3 right-3 flex items-center gap-1 bg-slate-950/90 border border-slate-700/80 rounded-lg p-1 shadow-lg">
+              <button
+                type="button"
+                onClick={() => setMapZoom((z) => Math.max(1, Number((z - 0.35).toFixed(2))))}
+                disabled={mapZoom <= 1}
+                aria-label="Zoom Out India Map"
+                className="w-9 h-9 inline-flex items-center justify-center rounded-md text-slate-200 hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+              >
+                <Minus className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMapZoom(1)}
+                disabled={mapZoom <= 1}
+                aria-label="Reset India Map Zoom"
+                className="w-9 h-9 inline-flex items-center justify-center rounded-md text-amber-400 hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+              >
+                <Maximize2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMapZoom((z) => Math.min(2.4, Number((z + 0.35).toFixed(2))))}
+                disabled={mapZoom >= 2.4}
+                aria-label="Zoom In India Map"
+                className="w-9 h-9 inline-flex items-center justify-center rounded-md text-slate-200 hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
 
             {/* Map Legend */}
             <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[11px] text-slate-300 bg-slate-950/85 border border-slate-800 rounded-md px-3 py-2">
@@ -272,7 +308,7 @@ export function CampaignMapModal({
                   onClick={() => unlocked && onSelectLevel(lvl)}
                   onMouseEnter={() => setHoveredName(lvl.name)}
                   onMouseLeave={() => setHoveredName(null)}
-                  className={`w-full text-left px-3.5 py-2.5 rounded-md border transition-colors flex items-center justify-between gap-3 ${
+                  className={`w-full min-h-[52px] text-left px-3.5 py-3 rounded-md border transition-colors flex items-center justify-between gap-3 ${
                     active
                       ? 'bg-amber-500/15 border-amber-500/70 text-white'
                       : conquered
