@@ -18,6 +18,17 @@ export type DifficultyMode = 'beginner' | 'easy' | 'medium' | 'hard';
 
 export type DifficultyTier = 'Easy' | 'Normal' | 'Hard' | 'Very Hard';
 
+export type ThemeMode = 'dark' | 'light';
+
+export type FontScale = 'small' | 'normal' | 'large';
+
+export interface AppSettings {
+  theme: ThemeMode;
+  fontScale: FontScale;
+  soundEnabled: boolean;
+  musicEnabled: boolean;
+}
+
 export type GamePhase = 'TITLE' | 'PLAYING' | 'PAUSED' | 'WON' | 'LOST' | 'ROUND_COMPLETE' | 'CAMPAIGN_COMPLETE';
 
 export interface Point2D {
@@ -126,6 +137,22 @@ export interface CampaignSave {
   progress: Record<DifficultyMode, Record<number, RoundProgress>>;
   unlockAll: boolean;
   playerColor: FactionColorId;
+}
+
+export interface PlayerProfile {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastPlayedAt: number;
+  totalPlayTimeSec?: number;
+  battlesPlayed?: number;
+  battlesWon?: number;
+  save: CampaignSave;
+}
+
+export interface ProfilesStore {
+  activeProfileId: string;
+  profiles: PlayerProfile[];
 }
 
 export interface GameStats {

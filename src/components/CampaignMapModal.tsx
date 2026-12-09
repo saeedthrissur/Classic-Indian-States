@@ -1,6 +1,7 @@
-import { Check, Languages, Lock, Maximize2, Minus, Plus, RotateCcw, Trophy, Unlock, X } from 'lucide-react';
+import { Check, Lock, Maximize2, Minus, Plus, Settings, Trophy, Unlock, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { STATE_BY_SLUG, STATE_LEVELS, UNION_TERRITORIES } from '../data/campaignLevels';
+import { FACTION_PALETTES } from '../data/factions';
 import { loadIndiaOverviewMap } from '../engine/mapLoader';
 import {
   getDifficultyLabel,
@@ -21,6 +22,7 @@ import { ModeAndTeamsPicker } from './ModeAndTeamsPicker';
 
 interface CampaignMapModalProps {
   save: CampaignSave;
+  activeProfileName: string;
   lang: Lang;
   currentSlug: string;
   onSelectLevel: (level: StateLevelConfig) => void;
@@ -28,13 +30,14 @@ interface CampaignMapModalProps {
   onSelectMode: (mode: DifficultyMode) => void;
   onSelectRivals: (rivals: 1 | 2 | 3 | 4 | 5 | 6) => void;
   onToggleUnlockAll: () => void;
-  onToggleLang: () => void;
-  onResetGame: () => void;
+  onOpenSettings: () => void;
+  onOpenProfiles: () => void;
   onClose: () => void;
 }
 
 export function CampaignMapModal({
   save,
+  activeProfileName,
   lang,
   currentSlug,
   onSelectLevel,
@@ -42,16 +45,16 @@ export function CampaignMapModal({
   onSelectMode,
   onSelectRivals,
   onToggleUnlockAll,
-  onToggleLang,
-  onResetGame,
+  onOpenSettings,
+  onOpenProfiles,
   onClose,
 }: CampaignMapModalProps) {
   const [regions, setRegions] = useState<IndiaOverviewRegion[]>([]);
   const [hoveredName, setHoveredName] = useState<string | null>(null);
   const [mapZoom, setMapZoom] = useState(1);
-  const [confirmReset, setConfirmReset] = useState(false);
 
   const t = UI_TEXT[lang];
+  const pal = FACTION_PALETTES[save.playerColor];
 
   useEffect(() => {
     let active = true;
@@ -81,22 +84,22 @@ export function CampaignMapModal({
     : null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-2 sm:p-6">
-      <div className="w-full max-w-6xl h-[92vh] bg-[#0F172A] border border-slate-700/80 rounded-lg shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-slate-950/75 dark:bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-2 sm:p-6">
+      <div className="w-full max-w-6xl h-[92vh] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-2xl flex flex-col overflow-hidden">
         {/* Modal Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <h2 className="font-display text-base sm:text-xl font-bold text-white whitespace-nowrap truncate">
+            <h2 className="font-display text-base sm:text-xl font-bold whitespace-nowrap truncate">
               {t.campaignTitle}
             </h2>
-            <span className="text-slate-600 hidden sm:inline" aria-hidden="true">
+            <span className="text-slate-300 dark:text-slate-600 hidden sm:inline" aria-hidden="true">
               ·
             </span>
-            <span className="text-xs font-mono tabular-nums text-amber-400 whitespace-nowrap font-sans">
+            <span className="text-xs font-mono tabular-nums text-amber-700 dark:text-amber-400 whitespace-nowrap font-sans">
               {t.conqueredProgress(completedSet.size)}
             </span>
             {allConquered && (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 whitespace-nowrap">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                 <Trophy className="w-3.5 h-3.5" />
                 {t.akhandAchieved}
               </span>
@@ -106,68 +109,51 @@ export function CampaignMapModal({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={onToggleLang}
-              className="h-9 inline-flex items-center gap-1.5 px-2.5 text-xs font-medium text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              onClick={onOpenProfiles}
+              className="h-9 inline-flex items-center gap-1.5 px-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              title={t.switchAccountBtn}
             >
-              <Languages className="w-3.5 h-3.5 text-amber-400" />
-              <span>{lang === 'ml' ? 'EN' : 'മലയാളം'}</span>
+              <span
+                className="w-3.5 h-3.5 rounded-full border border-white shrink-0"
+                style={{ backgroundColor: pal.swatchHex }}
+              />
+              <span className="max-w-[90px] truncate">{activeProfileName}</span>
+              <Users className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={onToggleUnlockAll}
-              className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-slate-800 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
             >
               {save.unlockAll ? (
                 <>
-                  <Lock className="w-3.5 h-3.5 text-slate-400" />
+                  <Lock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                   <span>{t.standardLock}</span>
                 </>
               ) : (
                 <>
-                  <Unlock className="w-3.5 h-3.5 text-amber-400" />
+                  <Unlock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   <span>{t.unlockAll}</span>
                 </>
               )}
             </button>
 
-            {!confirmReset ? (
-              <button
-                type="button"
-                onClick={() => setConfirmReset(true)}
-                className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-slate-300 hover:text-red-300 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                title={t.resetGame}
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{t.resetGame}</span>
-              </button>
-            ) : (
-              <div className="inline-flex items-center gap-1.5 bg-slate-900 border border-red-500/60 rounded-md px-2 py-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConfirmReset(false);
-                    onResetGame();
-                  }}
-                  className="px-2.5 py-1 text-xs font-semibold text-white bg-red-600 hover:bg-red-500 rounded-sm cursor-pointer whitespace-nowrap"
-                >
-                  {t.confirmReset}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmReset(false)}
-                  className="px-2 py-1 text-xs text-slate-300 hover:text-white cursor-pointer"
-                >
-                  {t.cancel}
-                </button>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label={t.settingsBtn}
+              title={t.settingsBtn}
+              className="w-9 h-9 inline-flex items-center justify-center text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors cursor-pointer"
+            >
+              <Settings className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            </button>
 
             <button
               type="button"
               onClick={onClose}
               aria-label={t.close}
-              className="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-md transition-colors cursor-pointer"
+              className="w-9 h-9 inline-flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -360,8 +346,8 @@ export function CampaignMapModal({
           </div>
 
           {/* Right: Scrollable 28-State Progression List */}
-          <div className="lg:col-span-5 overflow-y-auto p-3 sm:p-4 space-y-2.5 bg-slate-950/60">
-            <div className="pb-3 border-b border-slate-800 space-y-3">
+          <div className="lg:col-span-5 overflow-y-auto p-3 sm:p-4 space-y-2.5 bg-slate-50 dark:bg-slate-950/60">
+            <div className="pb-3 border-b border-slate-200 dark:border-slate-800 space-y-3">
               <ColorPickerRow
                 selectedColor={save.playerColor}
                 lang={lang}
@@ -376,7 +362,7 @@ export function CampaignMapModal({
               />
             </div>
 
-            <div className="text-xs text-slate-400 pb-2 border-b border-slate-800 flex items-center justify-between">
+            <div className="text-xs text-slate-500 dark:text-slate-400 pb-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <span>{t.listHeaderLeft}</span>
               <span>{t.listHeaderRight}</span>
             </div>
@@ -399,36 +385,36 @@ export function CampaignMapModal({
                   onMouseLeave={() => setHoveredName(null)}
                   className={`w-full min-h-[54px] text-left px-3.5 py-3 rounded-md border transition-colors flex items-center justify-between gap-3 ${
                     active
-                      ? 'bg-amber-500/15 border-amber-500/70 text-white'
+                      ? 'bg-amber-50 border-amber-500 text-slate-900 dark:bg-amber-500/15 dark:border-amber-500/70 dark:text-white'
                       : conquered
-                      ? 'bg-slate-900/90 border-amber-600/30 hover:border-amber-500/60 text-slate-100 cursor-pointer'
+                      ? 'bg-white border-amber-400/50 hover:border-amber-500 text-slate-900 dark:bg-slate-900/90 dark:border-amber-600/30 dark:hover:border-amber-500/60 dark:text-slate-100 cursor-pointer'
                       : unlocked
-                      ? 'bg-slate-900/70 border-slate-800 hover:border-slate-600 text-slate-200 cursor-pointer'
-                      : 'bg-slate-950/50 border-slate-900 text-slate-500 cursor-not-allowed'
+                      ? 'bg-white border-slate-200 hover:border-slate-400 text-slate-800 dark:bg-slate-900/70 dark:border-slate-800 dark:hover:border-slate-600 dark:text-slate-200 cursor-pointer'
+                      : 'bg-slate-100/80 border-slate-200/70 text-slate-400 dark:bg-slate-950/50 dark:border-slate-900 dark:text-slate-500 cursor-not-allowed'
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 text-sm font-semibold truncate">
-                      <span className="font-mono tabular-nums text-xs text-amber-400 w-6 shrink-0">
+                      <span className="font-mono tabular-nums text-xs text-amber-600 dark:text-amber-400 w-6 shrink-0">
                         {String(lvl.level).padStart(2, '0')}
                       </span>
                       <span className="truncate">{stateDisplay}</span>
                     </div>
-                    <div className="text-[11px] text-slate-400 pl-8 truncate">
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 pl-8 truncate">
                       {diffLabel} · {t.teamsLabel(save.selectedRivals)} · {t.districtsLabel(lvl.officialDistrictCount)}
                     </div>
                   </div>
 
                   <div className="shrink-0 flex items-center gap-2 font-mono text-xs tabular-nums">
                     {best !== undefined && (
-                      <span className="text-slate-400">{Math.round(best)}s</span>
+                      <span className="text-slate-500 dark:text-slate-400">{Math.round(best)}s</span>
                     )}
                     {conquered ? (
-                      <Check className="w-4 h-4 text-amber-400" />
+                      <Check className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                     ) : !unlocked ? (
-                      <Lock className="w-3.5 h-3.5 text-slate-600" />
+                      <Lock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-600" />
                     ) : (
-                      <span className="text-xs text-slate-300 font-sans">{t.play}</span>
+                      <span className="text-xs text-slate-600 dark:text-slate-300 font-sans">{t.play}</span>
                     )}
                   </div>
                 </button>

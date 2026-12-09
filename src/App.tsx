@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CampaignMapModal } from './components/CampaignMapModal';
 import { EndOverlay } from './components/EndOverlay';
 import { GameCanvas } from './components/GameCanvas';
+import { ProfileModal } from './components/ProfileModal';
 import { OfflineIndicator } from './components/PWAInstallButton';
+import { SettingsModal } from './components/SettingsModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TopHud } from './components/TopHud';
 import { STATE_LEVELS } from './data/campaignLevels';
-import { assignRivalColors, FACTION_PALETTES, SELECTABLE_COLORS } from './data/factions';
+import { assignRivalColors, FACTION_PALETTES } from './data/factions';
 import { loadStateMapData } from './engine/mapLoader';
 import {
   BattleSimulation,
@@ -16,131 +18,33 @@ import {
 import { soundFX } from './engine/sound';
 import { getStateDisplayName, Lang, UI_TEXT } from './i18n/translations';
 import {
+  AppSettings,
   CampaignSave,
   DifficultyMode,
   FactionColorId,
   GamePhase,
   GameStats,
-  RoundProgress,
+  PlayerProfile,
+  ProfilesStore,
   StateLevelConfig,
 } from './types/game';
+import {
+  createDefaultSave,
+  createNewProfileObject,
+  loadProfilesStore,
+  persistProfilesStore,
+} from './utils/profileStorage';
 
-const STORAGE_KEY = 'bharat_conquest_save_v2';
-const LEGACY_KEY = 'bharat_conquest_save_v1';
 const LANG_KEY = 'bharat_conquest_lang_v1';
-
+const SETTINGS_KEY = 'bharat_conquest_settings_v1';
 const ALL_MODES: DifficultyMode[] = ['beginner', 'easy', 'medium', 'hard'];
-const RIVAL_TIERS = [1, 2, 3, 4, 5, 6] as const;
 
-function emptyRoundProgress(): RoundProgress {
-  return { unlockedLevel: 1, completedSlugs: [], bestTimes: {} };
-}
-
-function createEmptyProgress(): Record<DifficultyMode, Record<number, RoundProgress>> {
-  const out = {} as Record<DifficultyMode, Record<number, RoundProgress>>;
-  for (const m of ALL_MODES) {
-    out[m] = {};
-    for (const r of RIVAL_TIERS) {
-      out[m][r] = emptyRoundProgress();
-    }
-  }
-  return out;
-}
-
-function createDefaultSave(playerColor: FactionColorId = 'amber'): CampaignSave {
-  return {
-    selectedMode: 'easy',
-    selectedRivals: 1,
-    unlockedRivalsByMode: {
-      beginner: 1,
-      easy: 1,
-      medium: 1,
-      hard: 1,
-    },
-    progress: createEmptyProgress(),
-    unlockAll: false,
-    playerColor,
-  };
-}
-
-function loadSave(): CampaignSave {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<CampaignSave>;
-      const base = createDefaultSave();
-      const selectedMode =
-        parsed.selectedMode && ALL_MODES.includes(parsed.selectedMode)
-          ? parsed.selectedMode
-          : 'easy';
-      const selectedRivals =
-        typeof parsed.selectedRivals === 'number' &&
-        parsed.selectedRivals >= 1 &&
-        parsed.selectedRivals <= 6
-          ? (parsed.selectedRivals as 1 | 2 | 3 | 4 | 5 | 6)
-          : 1;
-      const color =
-        parsed.playerColor && SELECTABLE_COLORS.includes(parsed.playerColor)
-          ? parsed.playerColor
-          : 'amber';
-
-      for (const m of ALL_MODES) {
-        const u = parsed.unlockedRivalsByMode?.[m];
-        if (typeof u === 'number' && u >= 1 && u <= 6) {
-          base.unlockedRivalsByMode[m] = u;
-        }
-        for (const r of RIVAL_TIERS) {
-          const rp = parsed.progress?.[m]?.[r];
-          if (rp) {
-            base.progress[m][r] = {
-              unlockedLevel: typeof rp.unlockedLevel === 'number' ? rp.unlockedLevel : 1,
-              completedSlugs: Array.isArray(rp.completedSlugs) ? rp.completedSlugs : [],
-              bestTimes: rp.bestTimes && typeof rp.bestTimes === 'object' ? rp.bestTimes : {},
-            };
-          }
-        }
-      }
-
-      return {
-        selectedMode,
-        selectedRivals,
-        unlockedRivalsByMode: base.unlockedRivalsByMode,
-        progress: base.progress,
-        unlockAll: Boolean(parsed.unlockAll),
-        playerColor: color,
-      };
-    }
-
-    // Migrate legacy v1 save seamlessly into easy / 1 rival
-    const legacyRaw = localStorage.getItem(LEGACY_KEY);
-    if (legacyRaw) {
-      const leg = JSON.parse(legacyRaw) as {
-        unlockedLevel?: number;
-        completedSlugs?: string[];
-        bestTimes?: Record<string, number>;
-        unlockAll?: boolean;
-        playerColor?: FactionColorId;
-      };
-      const color =
-        leg.playerColor && SELECTABLE_COLORS.includes(leg.playerColor) ? leg.playerColor : 'amber';
-      const migrated = createDefaultSave(color);
-      migrated.unlockAll = Boolean(leg.unlockAll);
-      migrated.progress.easy[1] = {
-        unlockedLevel: typeof leg.unlockedLevel === 'number' ? leg.unlockedLevel : 1,
-        completedSlugs: Array.isArray(leg.completedSlugs) ? leg.completedSlugs : [],
-        bestTimes: leg.bestTimes && typeof leg.bestTimes === 'object' ? leg.bestTimes : {},
-      };
-      if (migrated.progress.easy[1].completedSlugs.length >= STATE_LEVELS.length) {
-        migrated.unlockedRivalsByMode.easy = 2;
-      }
-      return migrated;
-    }
-
-    return createDefaultSave();
-  } catch {
-    return createDefaultSave();
-  }
-}
+const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'dark',
+  fontScale: 'normal',
+  soundEnabled: true,
+  musicEnabled: true,
+};
 
 function loadLang(): Lang {
   try {
@@ -152,11 +56,22 @@ function loadLang(): Lang {
   return 'ml';
 }
 
-function persistSave(save: CampaignSave) {
+function loadSettings(): AppSettings {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    return {
+      theme: parsed.theme === 'light' || parsed.theme === 'dark' ? parsed.theme : 'dark',
+      fontScale:
+        parsed.fontScale === 'small' || parsed.fontScale === 'normal' || parsed.fontScale === 'large'
+          ? parsed.fontScale
+          : 'normal',
+      soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
+      musicEnabled: typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : true,
+    };
   } catch {
-    // ignore
+    return DEFAULT_SETTINGS;
   }
 }
 
@@ -174,19 +89,28 @@ function getNextRoundTarget(
   return null;
 }
 
+function getActiveProfile(store: ProfilesStore): PlayerProfile {
+  return store.profiles.find((p) => p.id === store.activeProfileId) ?? store.profiles[0];
+}
+
 export default function App() {
-  const [save, setSave] = useState<CampaignSave>(() => loadSave());
   const [lang, setLang] = useState<Lang>(() => loadLang());
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [store, setStore] = useState<ProfilesStore>(() =>
+    loadProfilesStore(UI_TEXT[loadLang()].defaultPlayerName)
+  );
   const [phase, setPhase] = useState<GamePhase>('TITLE');
   const [currentLevel, setCurrentLevel] = useState<StateLevelConfig>(() => {
-    const init = loadSave();
-    const prog = init.progress[init.selectedMode][init.selectedRivals];
+    const initStore = loadProfilesStore(UI_TEXT[loadLang()].defaultPlayerName);
+    const activeSave = getActiveProfile(initStore).save;
+    const prog = activeSave.progress[activeSave.selectedMode][activeSave.selectedRivals];
     const idx = Math.min(STATE_LEVELS.length - 1, Math.max(0, prog.unlockedLevel - 1));
     return STATE_LEVELS[idx];
   });
   const [loadingMap, setLoadingMap] = useState(false);
   const [showCampaignModal, setShowCampaignModal] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [profileModalTab, setProfileModalTab] = useState<'accounts' | 'leaderboard' | null>(null);
   const [stats, setStats] = useState<GameStats>({
     elapsedSec: 0,
     troopsSent: 0,
@@ -198,10 +122,14 @@ export default function App() {
   });
 
   const simRef = useRef<BattleSimulation | null>(null);
+  const committedBattleSecRef = useRef<number>(0);
+
+  const activeProfile = getActiveProfile(store);
+  const save = activeProfile.save;
 
   useEffect(() => {
-    persistSave(save);
-  }, [save]);
+    persistProfilesStore(store);
+  }, [store]);
 
   useEffect(() => {
     try {
@@ -212,6 +140,75 @@ export default function App() {
     document.documentElement.lang = lang;
   }, [lang]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    } catch {
+      // ignore
+    }
+    document.documentElement.classList.toggle('dark', settings.theme === 'dark');
+    const rootPx =
+      settings.fontScale === 'small' ? '14px' : settings.fontScale === 'large' ? '18px' : '16px';
+    document.documentElement.style.fontSize = rootPx;
+    soundFX.setSoundEnabled(settings.soundEnabled);
+    soundFX.setMusicEnabled(settings.musicEnabled);
+  }, [settings]);
+
+  // Unlock Web Audio cleanly on first pointer/key interaction
+  useEffect(() => {
+    const unlockAudio = () => {
+      soundFX.unlock();
+    };
+    window.addEventListener('pointerdown', unlockAudio, { once: true });
+    window.addEventListener('keydown', unlockAudio, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
+  }, []);
+
+  const updateActiveProfile = useCallback(
+    (updater: (profile: PlayerProfile) => PlayerProfile) => {
+      setStore((prev) => ({
+        ...prev,
+        profiles: prev.profiles.map((p) => (p.id === prev.activeProfileId ? updater(p) : p)),
+      }));
+    },
+    []
+  );
+
+  const updateActiveSave = useCallback(
+    (updater: (prevSave: CampaignSave) => CampaignSave) => {
+      updateActiveProfile((prof) => ({
+        ...prof,
+        lastPlayedAt: Date.now(),
+        save: updater(prof.save),
+      }));
+    },
+    [updateActiveProfile]
+  );
+
+  const commitActiveBattleTime = useCallback(
+    (outcomeForCounter?: 'WON' | 'LOST') => {
+      const sim = simRef.current;
+      if (!sim) return;
+      const deltaSec = Math.max(0, Math.round(sim.elapsedSec - committedBattleSecRef.current));
+      committedBattleSecRef.current = sim.elapsedSec;
+      const shouldIncrementPlayed = Boolean(outcomeForCounter);
+
+      if (deltaSec === 0 && !shouldIncrementPlayed) return;
+
+      updateActiveProfile((prof) => ({
+        ...prof,
+        lastPlayedAt: Date.now(),
+        totalPlayTimeSec: (prof.totalPlayTimeSec ?? 0) + deltaSec,
+        battlesPlayed: (prof.battlesPlayed ?? 0) + (shouldIncrementPlayed ? 1 : 0),
+        battlesWon: (prof.battlesWon ?? 0) + (outcomeForCounter === 'WON' ? 1 : 0),
+      }));
+    },
+    [updateActiveProfile]
+  );
+
   const startLevel = useCallback(
     async (
       level: StateLevelConfig,
@@ -219,6 +216,9 @@ export default function App() {
       overrideMode?: DifficultyMode,
       overrideRivals?: 1 | 2 | 3 | 4 | 5 | 6
     ) => {
+      commitActiveBattleTime();
+      committedBattleSecRef.current = 0;
+
       setLoadingMap(true);
       setShowCampaignModal(false);
       setCurrentLevel(level);
@@ -234,65 +234,143 @@ export default function App() {
       setPhase('PLAYING');
       setLoadingMap(false);
     },
-    [save.playerColor, save.selectedMode, save.selectedRivals]
+    [commitActiveBattleTime, save.playerColor, save.selectedMode, save.selectedRivals]
   );
 
-  const handleSelectColor = useCallback((color: FactionColorId) => {
-    setSave((prev) => ({ ...prev, playerColor: color }));
-    if (simRef.current) {
-      simRef.current.playerColor = color;
-      simRef.current.aiColors = assignRivalColors(color);
-      setStats(getBattleStats(simRef.current));
-    }
-  }, []);
+  const handleSelectColor = useCallback(
+    (color: FactionColorId) => {
+      updateActiveSave((prev) => ({ ...prev, playerColor: color }));
+      if (simRef.current) {
+        simRef.current.playerColor = color;
+        simRef.current.aiColors = assignRivalColors(color);
+        setStats(getBattleStats(simRef.current));
+      }
+    },
+    [updateActiveSave]
+  );
 
-  const handleSelectMode = useCallback((mode: DifficultyMode) => {
-    setSave((prev) => {
-      const unlockedMax = prev.unlockedRivalsByMode[mode] ?? 1;
-      const nextRivals = (
-        prev.unlockAll || prev.selectedRivals <= unlockedMax ? prev.selectedRivals : unlockedMax
-      ) as 1 | 2 | 3 | 4 | 5 | 6;
-      const rp = prev.progress[mode][nextRivals];
-      const idx = Math.min(STATE_LEVELS.length - 1, Math.max(0, rp.unlockedLevel - 1));
-      setCurrentLevel(STATE_LEVELS[idx]);
-      return {
-        ...prev,
-        selectedMode: mode,
-        selectedRivals: nextRivals,
-      };
-    });
-  }, []);
+  const handleSelectMode = useCallback(
+    (mode: DifficultyMode) => {
+      updateActiveSave((prev) => {
+        const unlockedMax = prev.unlockedRivalsByMode[mode] ?? 1;
+        const nextRivals = (
+          prev.unlockAll || prev.selectedRivals <= unlockedMax ? prev.selectedRivals : unlockedMax
+        ) as 1 | 2 | 3 | 4 | 5 | 6;
+        const rp = prev.progress[mode][nextRivals];
+        const idx = Math.min(STATE_LEVELS.length - 1, Math.max(0, rp.unlockedLevel - 1));
+        setCurrentLevel(STATE_LEVELS[idx]);
+        return {
+          ...prev,
+          selectedMode: mode,
+          selectedRivals: nextRivals,
+        };
+      });
+    },
+    [updateActiveSave]
+  );
 
-  const handleSelectRivals = useCallback((rivals: 1 | 2 | 3 | 4 | 5 | 6) => {
-    setSave((prev) => {
-      const rp = prev.progress[prev.selectedMode][rivals];
-      const idx = Math.min(STATE_LEVELS.length - 1, Math.max(0, rp.unlockedLevel - 1));
-      setCurrentLevel(STATE_LEVELS[idx]);
-      return {
-        ...prev,
-        selectedRivals: rivals,
-      };
-    });
-  }, []);
+  const handleSelectRivals = useCallback(
+    (rivals: 1 | 2 | 3 | 4 | 5 | 6) => {
+      updateActiveSave((prev) => {
+        const rp = prev.progress[prev.selectedMode][rivals];
+        const idx = Math.min(STATE_LEVELS.length - 1, Math.max(0, rp.unlockedLevel - 1));
+        setCurrentLevel(STATE_LEVELS[idx]);
+        return {
+          ...prev,
+          selectedRivals: rivals,
+        };
+      });
+    },
+    [updateActiveSave]
+  );
 
-  const handleResetGame = useCallback(() => {
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(LEGACY_KEY);
-    } catch {
-      // ignore
-    }
-    const fresh = createDefaultSave('amber');
-    persistSave(fresh);
-    setSave(fresh);
+  const handleResetActiveProfile = useCallback(() => {
+    committedBattleSecRef.current = 0;
+    updateActiveProfile((prof) => ({
+      ...prof,
+      lastPlayedAt: Date.now(),
+      totalPlayTimeSec: 0,
+      battlesPlayed: 0,
+      battlesWon: 0,
+      save: createDefaultSave(prof.save.playerColor),
+    }));
     simRef.current = null;
     setCurrentLevel(STATE_LEVELS[0]);
     setShowCampaignModal(false);
     setPhase('TITLE');
+  }, [updateActiveProfile]);
+
+  const handleSelectProfile = useCallback(
+    (profileId: string) => {
+      commitActiveBattleTime();
+      committedBattleSecRef.current = 0;
+      setStore((prev) => {
+        const target = prev.profiles.find((p) => p.id === profileId);
+        if (!target) return prev;
+        const prog = target.save.progress[target.save.selectedMode][target.save.selectedRivals];
+        const idx = Math.min(STATE_LEVELS.length - 1, Math.max(0, prog.unlockedLevel - 1));
+        setCurrentLevel(STATE_LEVELS[idx]);
+        return {
+          ...prev,
+          activeProfileId: target.id,
+          profiles: prev.profiles.map((p) =>
+            p.id === target.id ? { ...p, lastPlayedAt: Date.now() } : p
+          ),
+        };
+      });
+      simRef.current = null;
+      setShowCampaignModal(false);
+      setPhase('TITLE');
+    },
+    [commitActiveBattleTime]
+  );
+
+  const handleCreateProfile = useCallback(
+    (name: string, color: FactionColorId) => {
+      commitActiveBattleTime();
+      committedBattleSecRef.current = 0;
+      const newProf = createNewProfileObject(name, color);
+      setStore((prev) => ({
+        activeProfileId: newProf.id,
+        profiles: [...prev.profiles, newProf],
+      }));
+      simRef.current = null;
+      setCurrentLevel(STATE_LEVELS[0]);
+      setShowCampaignModal(false);
+      setPhase('TITLE');
+    },
+    [commitActiveBattleTime]
+  );
+
+  const handleRenameProfile = useCallback((profileId: string, nextName: string) => {
+    setStore((prev) => ({
+      ...prev,
+      profiles: prev.profiles.map((p) =>
+        p.id === profileId ? { ...p, name: nextName } : p
+      ),
+    }));
+  }, []);
+
+  const handleDeleteProfile = useCallback((profileId: string) => {
+    setStore((prev) => {
+      if (prev.profiles.length <= 1) return prev;
+      const remaining = prev.profiles.filter((p) => p.id !== profileId);
+      const nextActive =
+        prev.activeProfileId === profileId ? remaining[0].id : prev.activeProfileId;
+      const activeProf = remaining.find((p) => p.id === nextActive) ?? remaining[0];
+      const prog = activeProf.save.progress[activeProf.save.selectedMode][activeProf.save.selectedRivals];
+      const idx = Math.min(STATE_LEVELS.length - 1, Math.max(0, prog.unlockedLevel - 1));
+      setCurrentLevel(STATE_LEVELS[idx]);
+      return {
+        activeProfileId: nextActive,
+        profiles: remaining,
+      };
+    });
   }, []);
 
   const handleOutcome = useCallback(
     (outcome: 'WON' | 'LOST') => {
+      commitActiveBattleTime(outcome);
       if (outcome === 'LOST') {
         setPhase('LOST');
         return;
@@ -303,7 +381,7 @@ export default function App() {
       const activeRivals = sim?.rivalCount ?? save.selectedRivals;
       const elapsed = sim?.elapsedSec ?? 0;
 
-      setSave((prev) => {
+      updateActiveSave((prev) => {
         const curRound = prev.progress[activeMode][activeRivals];
         const nextCompleted = curRound.completedSlugs.includes(currentLevel.slug)
           ? curRound.completedSlugs
@@ -353,24 +431,19 @@ export default function App() {
         };
       });
     },
-    [currentLevel, save.selectedMode, save.selectedRivals]
+    [commitActiveBattleTime, currentLevel, save.selectedMode, save.selectedRivals, updateActiveSave]
   );
 
   const handleTogglePause = useCallback(() => {
-    setPhase((p) => (p === 'PLAYING' ? 'PAUSED' : p === 'PAUSED' ? 'PLAYING' : p));
-  }, []);
-
-  const handleToggleMute = useCallback(() => {
-    setMuted((prev) => {
-      const next = !prev;
-      soundFX.muted = next;
-      return next;
+    setPhase((p) => {
+      if (p === 'PLAYING') {
+        commitActiveBattleTime();
+        return 'PAUSED';
+      }
+      if (p === 'PAUSED') return 'PLAYING';
+      return p;
     });
-  }, []);
-
-  const handleToggleLang = useCallback(() => {
-    setLang((prev) => (prev === 'ml' ? 'en' : 'ml'));
-  }, []);
+  }, [commitActiveBattleTime]);
 
   const handleNextLevel = useCallback(() => {
     const nextIdx = currentLevel.level;
@@ -385,34 +458,36 @@ export default function App() {
 
   const handleAdvanceRound = useCallback(() => {
     if (!nextRoundTarget) return;
-    setSave((prev) => ({
+    updateActiveSave((prev) => ({
       ...prev,
       selectedMode: nextRoundTarget.mode,
       selectedRivals: nextRoundTarget.rivals,
     }));
     startLevel(STATE_LEVELS[0], save.playerColor, nextRoundTarget.mode, nextRoundTarget.rivals);
-  }, [nextRoundTarget, save.playerColor, startLevel]);
+  }, [nextRoundTarget, save.playerColor, startLevel, updateActiveSave]);
 
   const t = UI_TEXT[lang];
   const stateLabel = getStateDisplayName(currentLevel.slug, currentLevel.name, lang);
   const playerPal = FACTION_PALETTES[save.playerColor];
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#0F172A] text-slate-100">
+    <div className="h-screen w-screen overflow-hidden flex flex-col bg-slate-50 dark:bg-[#0F172A] text-slate-900 dark:text-slate-100">
       <OfflineIndicator lang={lang} />
 
       {phase === 'TITLE' ? (
         <div className="flex-1 overflow-y-auto">
           <TitleScreen
             save={save}
+            activeProfileName={activeProfile.name}
             lang={lang}
-            onToggleLang={handleToggleLang}
+            onOpenSettings={() => setShowSettingsModal(true)}
+            onOpenProfiles={() => setProfileModalTab('accounts')}
+            onOpenLeaderboard={() => setProfileModalTab('leaderboard')}
             onSelectColor={handleSelectColor}
             onSelectMode={handleSelectMode}
             onSelectRivals={handleSelectRivals}
             onPlayCurrent={() => startLevel(currentLevel)}
             onOpenCampaign={() => setShowCampaignModal(true)}
-            onResetGame={handleResetGame}
           />
         </div>
       ) : (
@@ -421,25 +496,27 @@ export default function App() {
             level={currentLevel}
             stats={stats}
             phase={phase}
-            muted={muted}
             lang={lang}
             playerColor={save.playerColor}
             difficultyMode={activeSimMode}
             rivalCount={activeSimRivals}
             onTogglePause={handleTogglePause}
             onRestart={() => startLevel(currentLevel, save.playerColor, activeSimMode, activeSimRivals)}
-            onOpenCampaign={() => setShowCampaignModal(true)}
-            onToggleMute={handleToggleMute}
+            onOpenCampaign={() => {
+              commitActiveBattleTime();
+              setShowCampaignModal(true);
+            }}
+            onOpenSettings={() => setShowSettingsModal(true)}
           />
 
           {/* Compact mobile multi-faction territory bar */}
-          <div className="md:hidden bg-slate-950 border-b border-slate-800 px-4 py-1.5 flex items-center gap-3 text-[11px] font-mono tabular-nums">
-            <span className="font-semibold shrink-0 font-sans" style={{ color: playerPal.squad }}>
+          <div className="md:hidden bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 px-4 py-1.5 flex items-center gap-3 text-[11px] font-mono tabular-nums">
+            <span className="font-semibold shrink-0 font-sans" style={{ color: playerPal.swatchHex }}>
               {t.you} {stats.playerPct}%
             </span>
-            <div className="h-1.5 flex-1 rounded-sm bg-slate-800 overflow-hidden flex">
+            <div className="h-1.5 flex-1 rounded-sm bg-slate-200 dark:bg-slate-800 overflow-hidden flex">
               <div style={{ width: `${stats.playerPct}%`, backgroundColor: playerPal.swatchHex }} />
-              <div className="bg-slate-500" style={{ width: `${stats.neutralPct}%` }} />
+              <div className="bg-slate-400 dark:bg-slate-500" style={{ width: `${stats.neutralPct}%` }} />
               {stats.aiBreakdown.map((ai) => (
                 <div
                   key={ai.owner}
@@ -450,14 +527,14 @@ export default function App() {
                 />
               ))}
             </div>
-            <span className="text-red-400 font-semibold shrink-0 font-sans">
+            <span className="text-red-600 dark:text-red-400 font-semibold shrink-0 font-sans">
               {t.rival} {stats.aiPct}%
             </span>
           </div>
 
           <div className="relative flex-1 min-h-0 flex flex-col">
             {loadingMap ? (
-              <div className="flex-1 flex items-center justify-center text-sm text-slate-300">
+              <div className="flex-1 flex items-center justify-center text-sm text-slate-600 dark:text-slate-300">
                 {t.loadingMap(stateLabel)}
               </div>
             ) : (
@@ -483,6 +560,7 @@ export default function App() {
           level={currentLevel}
           stats={stats}
           lang={lang}
+          activeProfileName={activeProfile.name}
           difficultyMode={activeSimMode}
           rivalCount={activeSimRivals}
           nextRoundTarget={nextRoundTarget}
@@ -492,12 +570,15 @@ export default function App() {
           onRetry={() => startLevel(currentLevel, save.playerColor, activeSimMode, activeSimRivals)}
           onResume={() => setPhase('PLAYING')}
           onOpenCampaign={() => setShowCampaignModal(true)}
+          onOpenProfiles={() => setProfileModalTab('accounts')}
+          onOpenLeaderboard={() => setProfileModalTab('leaderboard')}
         />
       )}
 
       {showCampaignModal && (
         <CampaignMapModal
           save={save}
+          activeProfileName={activeProfile.name}
           lang={lang}
           currentSlug={currentLevel.slug}
           onSelectLevel={(lvl) => startLevel(lvl)}
@@ -505,11 +586,37 @@ export default function App() {
           onSelectMode={handleSelectMode}
           onSelectRivals={handleSelectRivals}
           onToggleUnlockAll={() =>
-            setSave((prev) => ({ ...prev, unlockAll: !prev.unlockAll }))
+            updateActiveSave((prev) => ({ ...prev, unlockAll: !prev.unlockAll }))
           }
-          onToggleLang={handleToggleLang}
-          onResetGame={handleResetGame}
+          onOpenSettings={() => setShowSettingsModal(true)}
+          onOpenProfiles={() => setProfileModalTab('accounts')}
           onClose={() => setShowCampaignModal(false)}
+        />
+      )}
+
+      {profileModalTab !== null && (
+        <ProfileModal
+          profiles={store.profiles}
+          activeProfileId={store.activeProfileId}
+          lang={lang}
+          initialTab={profileModalTab}
+          onSelectProfile={handleSelectProfile}
+          onCreateProfile={handleCreateProfile}
+          onRenameProfile={handleRenameProfile}
+          onDeleteProfile={handleDeleteProfile}
+          onClose={() => setProfileModalTab(null)}
+        />
+      )}
+
+      {showSettingsModal && (
+        <SettingsModal
+          lang={lang}
+          settings={settings}
+          activeProfileName={activeProfile.name}
+          onChangeLang={setLang}
+          onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+          onResetGame={handleResetActiveProfile}
+          onClose={() => setShowSettingsModal(false)}
         />
       )}
     </div>

@@ -1,9 +1,12 @@
 class SoundManager {
   private ctx: AudioContext | null = null;
   public muted = false;
+  public musicEnabled = true;
+  private musicTimer: number | null = null;
+  private musicStep = 0;
 
-  private ensureContext(): AudioContext | null {
-    if (this.muted || typeof window === 'undefined') return null;
+  private getOrCreateContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||
@@ -17,6 +20,81 @@ class SoundManager {
     return this.ctx;
   }
 
+  public unlock() {
+    const ctx = this.getOrCreateContext();
+    if (ctx && this.musicEnabled && this.musicTimer === null) {
+      this.startMusicLoop();
+    }
+  }
+
+  public setSoundEnabled(enabled: boolean) {
+    this.muted = !enabled;
+  }
+
+  public setMusicEnabled(enabled: boolean) {
+    this.musicEnabled = enabled;
+    if (enabled) {
+      this.getOrCreateContext();
+      this.startMusicLoop();
+    } else {
+      this.stopMusicLoop();
+    }
+  }
+
+  private startMusicLoop() {
+    if (typeof window === 'undefined' || !this.musicEnabled || this.musicTimer !== null) return;
+    // Soft ambient pentatonic drone & calm pulse (C4-D4-E4-G4-A4 scale)
+    const melody = [261.63, 329.63, 392.0, 293.66, 329.63, 440.0, 392.0, 261.63];
+
+    const playMusicTick = () => {
+      if (!this.musicEnabled || typeof document === 'undefined' || document.hidden) return;
+      const ctx = this.ctx;
+      if (!ctx || ctx.state !== 'running') return;
+
+      const note = melody[this.musicStep % melody.length];
+      this.musicStep++;
+
+      // Warm soft pad note
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(note, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.028, now + 0.35);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.55);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 1.6);
+
+      // Gentle low bass root on every 4th beat
+      if ((this.musicStep - 1) % 4 === 0) {
+        const bass = ctx.createOscillator();
+        const bGain = ctx.createGain();
+        bass.type = 'triangle';
+        bass.frequency.setValueAtTime(130.81, now);
+        bGain.gain.setValueAtTime(0.0001, now);
+        bGain.gain.linearRampToValueAtTime(0.022, now + 0.5);
+        bGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.8);
+        bass.connect(bGain);
+        bGain.connect(ctx.destination);
+        bass.start(now);
+        bass.stop(now + 2.9);
+      }
+    };
+
+    playMusicTick();
+    this.musicTimer = window.setInterval(playMusicTick, 1650);
+  }
+
+  private stopMusicLoop() {
+    if (this.musicTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+  }
+
   private playTone(
     freq: number,
     endFreq: number,
@@ -25,7 +103,8 @@ class SoundManager {
     volume = 0.08,
     delay = 0
   ) {
-    const ctx = this.ensureContext();
+    if (this.muted) return;
+    const ctx = this.getOrCreateContext();
     if (!ctx) return;
     const now = ctx.currentTime + delay;
     const osc = ctx.createOscillator();

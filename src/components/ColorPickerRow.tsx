@@ -15,8 +15,8 @@ export function ColorPickerRow({ selectedColor, lang, onSelectColor }: ColorPick
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-slate-300">{t.chooseColor}</span>
-        <span className="text-xs text-slate-400">{getColorLabel(selectedColor, lang)}</span>
+        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">{t.chooseColor}</span>
+        <span className="text-xs text-slate-500 dark:text-slate-400">{getColorLabel(selectedColor, lang)}</span>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {SELECTABLE_COLORS.map((colorId) => {
@@ -33,8 +33,8 @@ export function ColorPickerRow({ selectedColor, lang, onSelectColor }: ColorPick
               title={label}
               className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-transform cursor-pointer border-2 ${
                 isSelected
-                  ? 'scale-110 border-white shadow-md'
-                  : 'border-slate-700 hover:scale-105 opacity-85 hover:opacity-100'
+                  ? 'scale-110 border-slate-900 dark:border-white shadow-md'
+                  : 'border-slate-300 dark:border-slate-700 hover:scale-105 opacity-85 hover:opacity-100'
               }`}
               style={{ backgroundColor: pal.swatchHex }}
             >
