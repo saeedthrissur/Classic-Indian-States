@@ -2,5 +2,7 @@
   "name": "Bharat Conquest: Classic RTS",
   "description": "Classic real-time territory conquest strategy game across all 28 Indian States and official districts.",
   "requestFramePermissions": [],
-  "majorCapabilities": []
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
