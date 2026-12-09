@@ -22,10 +22,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: './',
-          name: 'ഭാരത വിജയം · Bharat Conquest',
-          short_name: 'ഭാരത വിജയം',
+          name: 'ഇന്ത്യൻ · Indian Strategy',
+          short_name: 'ഇന്ത്യൻ',
           description:
-            '28 ഇന്ത്യൻ സംസ്ഥാനങ്ങളിലും ജില്ലകളിലും സൈന്യത്തെ നയിക്കുന്ന ക്ലാസിക് റിയൽ-ടൈം സ്ട്രാറ്റജി ഗെയിം.',
+            '28 ഇന്ത്യൻ സംസ്ഥാനങ്ങളിലും ജില്ലകളിലും തന്ത്രപരമായി മുന്നേറുന്ന ക്ലാസിക് സ്ട്രാറ്റജി ഗെയിം.',
           theme_color: '#0F172A',
           background_color: '#0F172A',
           display: 'standalone',

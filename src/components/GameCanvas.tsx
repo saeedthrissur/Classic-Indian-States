@@ -1,4 +1,4 @@
-import { Flame, Gauge, Layers, Maximize2, Minus, Plus, ShieldAlert } from 'lucide-react';
+import { Gauge, Layers, Maximize2, Minus, Plus, Sparkles, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getPaletteForOwner } from '../data/factions';
 import {
@@ -536,10 +536,10 @@ export function GameCanvas({ simRef, phase, lang, onStatsTick, onOutcome }: Game
         </div>
       )}
 
-      {/* AI eliminated reminder */}
+      {/* Rival teams cleared reminder */}
       {aiClearedBanner && (
         <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 bg-slate-950/90 border border-amber-500/40 rounded-md px-3.5 py-1.5 text-xs text-amber-300 font-medium shadow-md flex items-center gap-2 whitespace-nowrap max-w-[92vw] truncate">
-          <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+          <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
           <span className="truncate">{t.rivalEliminated}</span>
         </div>
       )}
@@ -635,9 +635,9 @@ export function GameCanvas({ simRef, phase, lang, onStatsTick, onOutcome }: Game
               ? 'bg-slate-950/90 text-slate-500 border-slate-800 cursor-not-allowed'
               : 'bg-slate-950/90 text-amber-400 border-amber-500/50 hover:bg-amber-500/15'
           }`}
-          title="Boost troop march speed +50% and generation +40% for 5 seconds (Space)"
+          title="Boost movement speed +50% and unit growth +40% for 5 seconds (Space)"
         >
-          <Flame className="w-4 h-4 sm:w-5 sm:h-5" />
+          <Zap className="w-4 h-4 sm:w-5 sm:h-5" />
           {surgeUI.active > 0 ? (
             <span className="font-mono tabular-nums">{surgeUI.active.toFixed(1)}s</span>
           ) : surgeUI.cooldown > 0 ? (
@@ -685,7 +685,7 @@ function drawBattlefield(
   ctx.save();
   ctx.scale(dpr, dpr);
 
-  // 1. Cartographic war-table backdrop
+  // 1. Cartographic strategy-board backdrop
   ctx.fillStyle = '#0F172A';
   ctx.fillRect(0, 0, cssW, cssH);
 
@@ -899,7 +899,7 @@ function drawBattlefield(
     }
   }
 
-  // 7. Marching Troop Squads (Larger, crisp battalion arrows/bullets + troop badges)
+  // 7. Advancing Unit Groups (Luminous directional beacons + unit badges)
   for (const sq of sim.squads) {
     const x = sq.startX + (sq.targetX - sq.startX) * sq.progress;
     const y = sq.startY + (sq.targetY - sq.startY) * sq.progress;
@@ -908,36 +908,35 @@ function drawBattlefield(
     const sz = squadScale;
 
     ctx.save();
-    // Bright tactical wake trail
+    // Smooth glowing flow trail
     ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.45;
-    ctx.lineWidth = 4.2 * sz;
+    ctx.globalAlpha = 0.42;
+    ctx.lineWidth = 4.5 * sz;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(x - Math.cos(angle) * 24 * sz, y - Math.sin(angle) * 24 * sz);
     ctx.lineTo(x, y);
     ctx.stroke();
 
-    // Large crisp battalion arrowhead / bullet token
+    // Luminous directional kite/orb beacon
     ctx.globalAlpha = 1;
     ctx.translate(x, y);
     ctx.rotate(angle);
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.moveTo(13 * sz, 0);
-    ctx.lineTo(-9 * sz, -9 * sz);
-    ctx.lineTo(-5 * sz, 0);
-    ctx.lineTo(-9 * sz, 9 * sz);
+    ctx.moveTo(11 * sz, 0);
+    ctx.quadraticCurveTo(0, -8.5 * sz, -9 * sz, 0);
+    ctx.quadraticCurveTo(0, 8.5 * sz, 11 * sz, 0);
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 2 * sz;
+    ctx.lineWidth = 1.8 * sz;
     ctx.stroke();
 
     // Inner bright core dot
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.arc(1 * sz, 0, 2.4 * sz, 0, Math.PI * 2);
+    ctx.arc(0.5 * sz, 0, 2.5 * sz, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 

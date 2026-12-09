@@ -487,6 +487,7 @@ export default function App() {
             onSelectMode={handleSelectMode}
             onSelectRivals={handleSelectRivals}
             onPlayCurrent={() => startLevel(currentLevel)}
+            onPlayLevel={(lvl) => startLevel(lvl)}
             onOpenCampaign={() => setShowCampaignModal(true)}
           />
         </div>
