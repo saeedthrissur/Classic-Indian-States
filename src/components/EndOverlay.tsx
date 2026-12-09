@@ -1,4 +1,4 @@
-import { ArrowRight, Map, RotateCcw, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Map, RotateCcw, Trophy, Users } from 'lucide-react';
 import { getModeLabel, getStateDisplayName, Lang, UI_TEXT } from '../i18n/translations';
 import { DifficultyMode, GamePhase, GameStats, StateLevelConfig } from '../types/game';
 
@@ -16,6 +16,7 @@ interface EndOverlayProps {
   onAdvanceRound: () => void;
   onRetry: () => void;
   onResume: () => void;
+  onBackToHome: () => void;
   onOpenCampaign: () => void;
   onOpenProfiles: () => void;
   onOpenLeaderboard: () => void;
@@ -35,6 +36,7 @@ export function EndOverlay({
   onAdvanceRound,
   onRetry,
   onResume,
+  onBackToHome,
   onOpenCampaign,
   onOpenProfiles,
   onOpenLeaderboard,
@@ -197,6 +199,15 @@ export function EndOverlay({
           >
             <Map className="w-4 h-4 text-amber-600 dark:text-amber-400" />
             <span>{t.allStatesBtnEnd}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onBackToHome}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+            <span>{t.backToMenuBtn}</span>
           </button>
         </div>
 

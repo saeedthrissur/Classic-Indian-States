@@ -33,8 +33,8 @@ export function PWAInstallButton({ lang, compact = false }: PWAInstallButtonProp
         onClick={handleClick}
         className={
           compact
-            ? 'h-10 sm:h-9 inline-flex items-center gap-1.5 px-2.5 sm:px-3 text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer'
-            : 'inline-flex items-center gap-2 px-5 py-3 text-sm font-medium text-amber-800 dark:text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer'
+            ? 'hidden sm:inline-flex h-9 items-center gap-1.5 px-2.5 sm:px-3 text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer'
+            : 'min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer'
         }
         title={t.installTitle}
       >

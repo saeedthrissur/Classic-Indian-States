@@ -151,6 +151,99 @@ function buildSpecialOutposts(
   return null;
 }
 
+function clipRingAgainstBisector(ring: Point2D[], a: Point2D, b: Point2D): Point2D[] {
+  if (ring.length < 3) return [];
+  const mx = (a.x + b.x) / 2;
+  const my = (a.y + b.y) / 2;
+  const nx = a.x - b.x;
+  const ny = a.y - b.y;
+  const isInside = (p: Point2D) => (p.x - mx) * nx + (p.y - my) * ny >= 0;
+
+  const intersect = (p1: Point2D, p2: Point2D): Point2D => {
+    const d1 = (p1.x - mx) * nx + (p1.y - my) * ny;
+    const d2 = (p2.x - mx) * nx + (p2.y - my) * ny;
+    const denom = d1 - d2;
+    if (Math.abs(denom) < 1e-9) return { x: p1.x, y: p1.y };
+    const t = d1 / denom;
+    return {
+      x: p1.x + t * (p2.x - p1.x),
+      y: p1.y + t * (p2.y - p1.y),
+    };
+  };
+
+  const out: Point2D[] = [];
+  for (let i = 0; i < ring.length; i++) {
+    const cur = ring[i];
+    const prev = ring[(i - 1 + ring.length) % ring.length];
+    const curIn = isInside(cur);
+    const prevIn = isInside(prev);
+    if (curIn) {
+      if (!prevIn) out.push(intersect(prev, cur));
+      out.push(cur);
+    } else if (prevIn) {
+      out.push(intersect(prev, cur));
+    }
+  }
+  return out.length >= 3 ? out : [];
+}
+
+function subdivideDistrictPolysForOutposts(
+  districtPolys: DistrictPoly[],
+  outposts: StateMapData['nodes']
+): DistrictPoly[] {
+  const result: DistrictPoly[] = [];
+
+  for (const poly of districtPolys) {
+    const pNameLower = poly.name.toLowerCase();
+    // Match outposts that belong to this official district polygon
+    let ownedNodes = outposts.filter((n) =>
+      n.subDistricts.some((sd) => sd.toLowerCase() === pNameLower)
+    );
+    if (ownedNodes.length === 0) {
+      ownedNodes = outposts.filter((n) => poly.rings.some((r) => pointInRing({ x: n.x, y: n.y }, r)));
+    }
+
+    if (ownedNodes.length <= 1) {
+      const nearest =
+        ownedNodes[0] ||
+        outposts.reduce((best, cand) =>
+          Math.hypot(cand.x - poly.centroid.x, cand.y - poly.centroid.y) <
+          Math.hypot(best.x - poly.centroid.x, best.y - poly.centroid.y)
+            ? cand
+            : best
+        );
+      result.push({
+        ...poly,
+        sectorId: nearest.id,
+      });
+      continue;
+    }
+
+    // Clip this parent district polygon cleanly into one watertight sub-polygon per outpost hub
+    for (const nodeA of ownedNodes) {
+      let clippedRings = poly.rings.map((r) => [...r]);
+      for (const nodeB of ownedNodes) {
+        if (nodeB.id === nodeA.id) continue;
+        clippedRings = clippedRings
+          .map((r) => clipRingAgainstBisector(r, { x: nodeA.x, y: nodeA.y }, { x: nodeB.x, y: nodeB.y }))
+          .filter((r) => r.length >= 3);
+      }
+
+      if (clippedRings.length > 0) {
+        result.push({
+          id: `sub-${nodeA.id}`,
+          name: `${nodeA.name} (${poly.name})`,
+          sectorId: nodeA.id,
+          rings: clippedRings,
+          centroid: { x: nodeA.x, y: nodeA.y },
+        });
+      }
+    }
+  }
+
+  return result;
+}
+
 function getBox(ring: Point2D[]) {
   let minX = Infinity,
     maxX = -Infinity,
@@ -312,27 +405,15 @@ export async function loadStateMapData(level: StateLevelConfig): Promise<StateMa
     }
   }
 
-  // Special outposts for Goa (2 districts -> 5 nodes) and Sikkim (4 districts -> 6 nodes)
+  // Special outposts for Goa (2 districts -> 7 bordered sub-districts) and Sikkim (4 districts -> 7 bordered sub-districts)
   const specialNodes = buildSpecialOutposts(level.slug, districtPolys);
   if (specialNodes) {
-    // Re-tag districtPolys with nearest outpost id for display consistency
-    for (const poly of districtPolys) {
-      let bestId = specialNodes[0].id;
-      let bestDist = Infinity;
-      for (const node of specialNodes) {
-        const d = Math.hypot(node.x - poly.centroid.x, node.y - poly.centroid.y);
-        if (d < bestDist) {
-          bestDist = d;
-          bestId = node.id;
-        }
-      }
-      poly.sectorId = bestId;
-    }
+    const subdividedPolys = subdivideDistrictPolysForOutposts(districtPolys, specialNodes);
     ensureConnectedGraph(specialNodes);
     return {
       slug: level.slug,
       stateName: level.name,
-      districtPolys,
+      districtPolys: subdividedPolys,
       nodes: specialNodes,
       viewBox: { width: VIEW_W, height: VIEW_H },
       isFallback,

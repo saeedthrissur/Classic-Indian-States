@@ -1,4 +1,4 @@
-import { Map, Pause, Play, RotateCcw, Settings } from 'lucide-react';
+import { ArrowLeft, Map, Pause, Play, RotateCcw, Settings } from 'lucide-react';
 import { FACTION_PALETTES } from '../data/factions';
 import { getModeLabel, getStateDisplayName, Lang, UI_TEXT } from '../i18n/translations';
 import {
@@ -18,6 +18,7 @@ interface TopHudProps {
   playerColor: FactionColorId;
   difficultyMode: DifficultyMode;
   rivalCount: 1 | 2 | 3 | 4 | 5 | 6;
+  onBackToHome: () => void;
   onTogglePause: () => void;
   onRestart: () => void;
   onOpenCampaign: () => void;
@@ -32,6 +33,7 @@ export function TopHud({
   playerColor,
   difficultyMode,
   rivalCount,
+  onBackToHome,
   onTogglePause,
   onRestart,
   onOpenCampaign,
@@ -43,13 +45,24 @@ export function TopHud({
   const playerPal = FACTION_PALETTES[playerColor];
 
   return (
-    <header className="h-14 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6 select-none z-20">
-      {/* Zone 1: Brand + Current Level */}
+    <header className="h-14 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 px-2.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-6 select-none z-20">
+      {/* Zone 1: Back Button + Brand + Current Level */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-        <span className="font-display text-sm sm:text-lg font-bold tracking-tight text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0 hidden sm:inline">
+        <button
+          type="button"
+          onClick={onBackToHome}
+          aria-label={t.backBtn}
+          title={t.backToHomeTitle}
+          className="h-9 inline-flex items-center gap-1 px-2 sm:px-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+          <span className="hidden sm:inline">{t.backBtn}</span>
+        </button>
+
+        <span className="font-display text-sm sm:text-lg font-bold tracking-tight text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0 hidden md:inline">
           {t.brand}
         </span>
-        <span className="text-slate-300 dark:text-slate-600 hidden sm:inline" aria-hidden="true">
+        <span className="text-slate-300 dark:text-slate-600 hidden md:inline" aria-hidden="true">
           ·
         </span>
         <span className="text-xs sm:text-sm text-slate-900 dark:text-slate-100 font-semibold whitespace-nowrap truncate">
@@ -105,18 +118,18 @@ export function TopHud({
         <button
           type="button"
           onClick={onOpenCampaign}
-          className="h-10 sm:h-9 inline-flex items-center gap-1.5 px-3 text-xs font-medium text-slate-800 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="h-9 inline-flex items-center gap-1.5 px-2.5 sm:px-3 text-xs font-medium text-slate-800 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           title={t.campaignTitle}
         >
-          <Map className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-          <span>{t.statesNav}</span>
+          <Map className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+          <span className="hidden sm:inline">{t.statesNav}</span>
         </button>
 
         <button
           type="button"
           onClick={onTogglePause}
           disabled={phase !== 'PLAYING' && phase !== 'PAUSED'}
-          className="w-10 h-10 sm:w-auto sm:h-9 inline-flex items-center justify-center gap-1.5 sm:px-3 text-xs font-medium text-slate-800 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 disabled:opacity-40 border border-slate-200 dark:border-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="w-9 h-9 sm:w-auto sm:h-9 inline-flex items-center justify-center gap-1.5 sm:px-3 text-xs font-medium text-slate-800 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 disabled:opacity-40 border border-slate-200 dark:border-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           title={phase === 'PAUSED' ? t.resume : t.pause}
         >
           {phase === 'PAUSED' ? (
@@ -130,7 +143,7 @@ export function TopHud({
         <button
           type="button"
           onClick={onRestart}
-          className="w-10 h-10 sm:w-auto sm:h-9 inline-flex items-center justify-center gap-1.5 sm:px-3 text-xs font-medium text-slate-800 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="w-9 h-9 sm:w-auto sm:h-9 inline-flex items-center justify-center gap-1.5 sm:px-3 text-xs font-medium text-slate-800 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           title={t.restart}
         >
           <RotateCcw className="w-4 h-4 text-slate-700 dark:text-slate-200" />
@@ -142,7 +155,7 @@ export function TopHud({
           onClick={onOpenSettings}
           aria-label={t.settingsBtn}
           title={t.settingsBtn}
-          className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors shrink-0 cursor-pointer"
+          className="w-9 h-9 inline-flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors shrink-0 cursor-pointer"
         >
           <Settings className="w-4 h-4 text-amber-600 dark:text-amber-400" />
         </button>

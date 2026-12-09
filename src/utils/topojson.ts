@@ -157,6 +157,14 @@ export function pointInRing(pt: Point2D, ring: Point2D[]): boolean {
   return inside;
 }
 
+export function pointInPolygon(pt: Point2D, rings: Point2D[][]): boolean {
+  let inside = false;
+  for (const ring of rings) {
+    if (pointInRing(pt, ring)) inside = !inside;
+  }
+  return inside;
+}
+
 /**
  * Finds the best visual anchor point for a polygon (uses area-weighted centroid of largest ring,
  * nudging inside the polygon if the centroid falls outside a crescent/concave district).

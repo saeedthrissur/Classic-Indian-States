@@ -1,4 +1,4 @@
-import { Compass, HelpCircle, Map, Play, Settings, Trophy, Users, X } from 'lucide-react';
+import { HelpCircle, Map, Play, Settings, Trophy, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { STATE_BY_SLUG, STATE_LEVELS } from '../data/campaignLevels';
 import { FACTION_PALETTES } from '../data/factions';
@@ -18,6 +18,7 @@ import {
   IndiaOverviewRegion,
   StateLevelConfig,
 } from '../types/game';
+import { BrandLogo } from './BrandLogo';
 import { ColorPickerRow } from './ColorPickerRow';
 import { ModeAndTeamsPicker } from './ModeAndTeamsPicker';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -37,14 +38,16 @@ interface TitleScreenProps {
   onOpenCampaign: () => void;
 }
 
-// Harmonious classic board-game atlas palette for non-claimed Indian states
-const ATLAS_JEWEL_TONES = [
-  { fill: '#1B4965', hover: '#27658A', stroke: '#5FA8D3' },
-  { fill: '#2B3A67', hover: '#3C508B', stroke: '#8196D6' },
-  { fill: '#1F514C', hover: '#2D736C', stroke: '#62B6CB' },
-  { fill: '#43386B', hover: '#584B8C', stroke: '#A594F9' },
-  { fill: '#244A6E', hover: '#336594', stroke: '#74A5D9' },
-  { fill: '#334E58', hover: '#476C7A', stroke: '#88B4C4' },
+// Vivid, joyful classic board-game atlas palette so each Indian state pops with rich color
+const ATLAS_VIBRANT_TONES = [
+  { fill: '#0284C7', hover: '#38BDF8', stroke: '#BAE6FD' }, // Sky Blue
+  { fill: '#059669', hover: '#34D399', stroke: '#A7F3D0' }, // Emerald
+  { fill: '#7C3AED', hover: '#A78BFA', stroke: '#DDD6FE' }, // Violet
+  { fill: '#EA580C', hover: '#FB923C', stroke: '#FED7AA' }, // Saffron Orange
+  { fill: '#0D9488', hover: '#2DD4BF', stroke: '#99F6E4' }, // Turquoise Teal
+  { fill: '#DB2777', hover: '#F472B6', stroke: '#FBCFE8' }, // Rose Magenta
+  { fill: '#4F46E5', hover: '#818CF8', stroke: '#C7D2FE' }, // Indigo
+  { fill: '#D97706', hover: '#FBBF24', stroke: '#FDE68A' }, // Marigold Gold
 ];
 
 export function TitleScreen({
@@ -96,17 +99,22 @@ export function TitleScreen({
     : null;
 
   return (
-    <div className="min-h-screen bg-slate-100 dark:bg-[#0B1120] text-slate-900 dark:text-slate-100 flex flex-col px-4 py-4 sm:px-8 sm:py-5 lg:px-10 transition-colors">
+    <div className="relative min-h-screen overflow-x-hidden bg-gradient-to-br from-sky-50 via-amber-50/40 to-emerald-50/50 dark:from-[#091024] dark:via-[#0F172A] dark:to-[#0C192C] text-slate-900 dark:text-slate-100 flex flex-col px-3.5 py-3.5 sm:px-8 sm:py-5 lg:px-10 transition-colors">
+      {/* Soft colorful ambient game glows */}
+      <div
+        className="pointer-events-none fixed -top-28 -left-24 w-96 h-96 rounded-full blur-3xl opacity-25 dark:opacity-20"
+        style={{ backgroundColor: '#F59E0B' }}
+      />
+      <div
+        className="pointer-events-none fixed -bottom-32 -right-24 w-[28rem] h-[28rem] rounded-full blur-3xl opacity-20 dark:opacity-20"
+        style={{ backgroundColor: pal.swatchHex }}
+      />
+
       {/* Compact Game Top Bar */}
-      <header className="max-w-6xl w-full mx-auto flex items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800/80">
-        <div className="flex items-center gap-2.5 shrink-0">
-          <div
-            className="w-9 h-9 rounded-lg flex items-center justify-center shadow-sm border border-white/40"
-            style={{ backgroundColor: pal.swatchHex }}
-          >
-            <Compass className="w-5 h-5 text-slate-950 stroke-[2.3]" />
-          </div>
-          <span className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
+      <header className="relative z-10 max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/80 dark:border-slate-800/80">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <BrandLogo className="w-8 h-8 sm:w-10 sm:h-10 shrink-0 drop-shadow-sm" />
+          <span className="font-display text-base sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
             {t.brand}
           </span>
         </div>
@@ -117,7 +125,7 @@ export function TitleScreen({
             onClick={() => setShowRulesModal(true)}
             aria-label={t.rulesTitle}
             title={t.rulesTitle}
-            className="h-10 sm:h-9 inline-flex items-center gap-1.5 px-2.5 sm:px-3 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="w-9 h-9 sm:w-auto sm:h-9 inline-flex items-center justify-center gap-1.5 sm:px-3 text-xs font-semibold text-sky-700 dark:text-sky-300 bg-white/90 hover:bg-sky-50 dark:bg-slate-900/90 dark:hover:bg-slate-800 border border-sky-200 dark:border-sky-800/70 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <HelpCircle className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
             <span className="hidden md:inline">{t.rulesTitle}</span>
@@ -126,8 +134,9 @@ export function TitleScreen({
           <button
             type="button"
             onClick={onOpenLeaderboard}
+            aria-label={t.leaderboardBtn}
             title={t.leaderboardBtn}
-            className="h-10 sm:h-9 inline-flex items-center gap-1.5 px-2.5 sm:px-3 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="w-9 h-9 sm:w-auto sm:h-9 inline-flex items-center justify-center gap-1.5 sm:px-3 text-xs font-semibold text-amber-800 dark:text-amber-300 bg-white/90 hover:bg-amber-50 dark:bg-slate-900/90 dark:hover:bg-slate-800 border border-amber-200 dark:border-amber-800/60 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <span className="hidden sm:inline">{t.leaderboardBtn}</span>
@@ -137,14 +146,14 @@ export function TitleScreen({
             type="button"
             onClick={onOpenProfiles}
             title={t.switchAccountBtn}
-            className="h-10 sm:h-9 inline-flex items-center gap-2 px-2.5 sm:px-3 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="h-9 inline-flex items-center gap-1.5 px-2 sm:px-3 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white/90 hover:bg-slate-50 dark:bg-slate-900/90 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap cursor-pointer max-w-[130px] sm:max-w-[170px]"
           >
             <span
-              className="w-3.5 h-3.5 rounded-full border border-white shadow-xs shrink-0"
+              className="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full border border-white shadow-xs shrink-0"
               style={{ backgroundColor: pal.swatchHex }}
             />
-            <span className="max-w-[90px] sm:max-w-[120px] truncate">{activeProfileName}</span>
-            <Users className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span className="truncate">{activeProfileName}</span>
+            <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 hidden sm:inline" />
           </button>
 
           <button
@@ -152,34 +161,34 @@ export function TitleScreen({
             onClick={onOpenSettings}
             aria-label={t.settingsBtn}
             title={t.settingsBtn}
-            className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center text-slate-700 dark:text-slate-200 bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors shrink-0 cursor-pointer"
+            className="w-9 h-9 inline-flex items-center justify-center text-slate-700 dark:text-slate-200 bg-white/90 hover:bg-slate-50 dark:bg-slate-900/90 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors shrink-0 cursor-pointer"
           >
-            <Settings className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <Settings className="w-4 h-4 text-violet-600 dark:text-violet-400" />
           </button>
         </div>
       </header>
 
       {/* Main Game Lobby: Interactive Colorful India Board + Setup Console */}
-      <main className="max-w-6xl w-full mx-auto flex-1 flex items-center py-4 sm:py-6">
+      <main className="relative z-10 max-w-6xl w-full mx-auto flex-1 flex items-center py-4 sm:py-6">
         <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-stretch">
           {/* Left Focal Centerpiece: Live Colorful India Strategy Map */}
-          <section className="lg:col-span-7 relative rounded-2xl bg-[#0F1B35] border border-slate-300 dark:border-slate-700/80 shadow-xl overflow-hidden flex flex-col justify-between min-h-[320px] sm:min-h-[430px]">
-            {/* Ambient player-color radial aura behind India */}
+          <section className="lg:col-span-7 min-w-0 relative rounded-2xl bg-gradient-to-b from-[#0E1E40] via-[#102447] to-[#0B152C] border-2 border-indigo-200/80 dark:border-indigo-500/30 shadow-2xl overflow-hidden flex flex-col justify-between min-h-[300px] sm:min-h-[430px]">
+            {/* Ambient multi-color atlas glow behind India */}
             <div
-              className="pointer-events-none absolute inset-0 opacity-20"
+              className="pointer-events-none absolute inset-0 opacity-25"
               style={{
-                background: `radial-gradient(circle at 50% 48%, ${pal.swatchHex} 0%, transparent 66%)`,
+                background: `radial-gradient(circle at 48% 48%, ${pal.swatchHex} 0%, rgba(56,189,248,0.22) 45%, transparent 72%)`,
               }}
             />
 
             {/* Top Map Strip */}
-            <div className="relative z-10 px-4 pt-3.5 flex items-center justify-between gap-2 text-xs text-slate-300">
+            <div className="relative z-10 px-4 pt-3.5 flex items-center justify-between gap-2 text-xs text-slate-200">
               <div className="font-medium truncate">
                 <span className="text-amber-300 font-semibold">{modeLabel}</span>
-                <span className="mx-1.5 text-slate-500">·</span>
-                <span>{t.teamsLabel(save.selectedRivals)}</span>
+                <span className="mx-1.5 text-slate-400">·</span>
+                <span className="text-sky-200">{t.teamsLabel(save.selectedRivals)}</span>
               </div>
-              <div className="font-mono tabular-nums text-amber-300 font-semibold shrink-0">
+              <div className="font-mono tabular-nums text-emerald-300 font-bold shrink-0">
                 {t.conqueredProgress(conqueredCount)}
               </div>
             </div>
@@ -189,7 +198,7 @@ export function TitleScreen({
               {regions.length > 0 ? (
                 <svg
                   viewBox="0 0 760 820"
-                  className="w-full h-full max-h-[420px] sm:max-h-[470px] select-none drop-shadow-[0_10px_24px_rgba(0,0,0,0.45)]"
+                  className="w-full h-full max-h-[420px] sm:max-h-[480px] select-none drop-shadow-[0_12px_28px_rgba(0,0,0,0.5)]"
                 >
                   <defs>
                     <pattern
@@ -199,14 +208,14 @@ export function TitleScreen({
                       patternUnits="userSpaceOnUse"
                       patternTransform="rotate(45)"
                     >
-                      <rect width="8" height="8" fill="#18364A" />
+                      <rect width="8" height="8" fill="#164E63" />
                       <line
                         x1="0"
                         y1="0"
                         x2="0"
                         y2="8"
-                        stroke="#38BDF8"
-                        strokeOpacity="0.25"
+                        stroke="#67E8F9"
+                        strokeOpacity="0.35"
                         strokeWidth="2"
                       />
                     </pattern>
@@ -218,7 +227,7 @@ export function TitleScreen({
                     const unlocked = lvl ? isUnlocked(lvl) : false;
                     const isTarget = lvl?.slug === targetLevel.slug;
                     const isHov = hoveredName === reg.name;
-                    const tone = ATLAS_JEWEL_TONES[idx % ATLAS_JEWEL_TONES.length];
+                    const tone = ATLAS_VIBRANT_TONES[idx % ATLAS_VIBRANT_TONES.length];
 
                     const dPath = reg.rings
                       .map(
@@ -234,27 +243,28 @@ export function TitleScreen({
 
                     let fill = tone.fill;
                     let stroke = tone.stroke;
-                    let fillOpacity = 0.92;
+                    let fillOpacity = 0.88;
 
                     if (reg.isUT) {
                       fill = 'url(#titleUtHatch)';
-                      stroke = isHov ? '#38BDF8' : '#33658A';
+                      stroke = isHov ? '#67E8F9' : '#38BDF8';
+                      fillOpacity = 0.92;
                     } else if (claimed) {
                       fill = pal.swatchHex;
                       stroke = '#FFFFFF';
-                      fillOpacity = isHov ? 1 : 0.9;
+                      fillOpacity = 1;
                     } else if (isTarget) {
-                      fill = isHov ? '#F59E0B' : '#D97706';
-                      stroke = '#FEF08A';
-                      fillOpacity = 0.95;
+                      fill = '#FBBF24';
+                      stroke = '#FFFFFF';
+                      fillOpacity = 0.98;
                     } else if (unlocked) {
                       fill = isHov ? tone.hover : tone.fill;
-                      stroke = isHov ? '#FDE68A' : tone.stroke;
+                      stroke = isHov ? '#FFFFFF' : tone.stroke;
                       fillOpacity = 0.92;
                     } else {
                       fill = isHov ? tone.hover : tone.fill;
                       stroke = tone.stroke;
-                      fillOpacity = 0.56;
+                      fillOpacity = 0.72;
                     }
 
                     return (
@@ -264,12 +274,8 @@ export function TitleScreen({
                         fill={fill}
                         fillOpacity={fillOpacity}
                         stroke={stroke}
-                        strokeWidth={isTarget || isHov ? 2 : 1}
-                        className={
-                          lvl && unlocked
-                            ? 'cursor-pointer transition-colors duration-150'
-                            : 'cursor-pointer'
-                        }
+                        strokeWidth={isTarget || isHov ? 2.2 : 1.15}
+                        className="cursor-pointer transition-colors duration-150"
                         onMouseEnter={() => setHoveredName(reg.name)}
                         onMouseLeave={() => setHoveredName(null)}
                         onClick={() => {
@@ -291,25 +297,25 @@ export function TitleScreen({
                         <circle
                           cx={reg.centroid.x}
                           cy={reg.centroid.y}
-                          r={16}
-                          fill="#FBBF24"
-                          fillOpacity={0.28}
+                          r={17}
+                          fill="#FFFFFF"
+                          fillOpacity={0.35}
                           stroke="#FEF08A"
-                          strokeWidth={1.5}
+                          strokeWidth={1.8}
                         />
                         <circle
                           cx={reg.centroid.x}
                           cy={reg.centroid.y}
-                          r={10.5}
+                          r={11}
                           fill="#0F172A"
                           stroke="#FBBF24"
-                          strokeWidth={2}
+                          strokeWidth={2.2}
                         />
                         <text
                           x={reg.centroid.x}
                           y={reg.centroid.y + 3.8}
                           textAnchor="middle"
-                          fontSize="10"
+                          fontSize="10.5"
                           fontWeight="700"
                           fontFamily="JetBrains Mono, monospace"
                           fill="#FEF08A"
@@ -321,15 +327,15 @@ export function TitleScreen({
                   })}
                 </svg>
               ) : (
-                <div className="text-xs text-slate-400">...</div>
+                <div className="text-xs text-slate-300">...</div>
               )}
 
               {/* Hover State Chip */}
               {hoveredDisplayName && (
-                <div className="pointer-events-none absolute top-3 left-3 bg-slate-950/95 border border-slate-700 rounded-lg px-3 py-2 text-xs shadow-lg max-w-[220px]">
+                <div className="pointer-events-none absolute top-3 left-3 bg-slate-950/95 border border-sky-400/50 rounded-lg px-3 py-2 text-xs shadow-lg max-w-[220px]">
                   <div className="font-semibold text-white truncate">{hoveredDisplayName}</div>
                   {hoveredStateLevel && (
-                    <div className="text-slate-300 text-[11px] mt-0.5 font-mono tabular-nums font-sans">
+                    <div className="text-sky-200 text-[11px] mt-0.5 font-mono tabular-nums font-sans">
                       {hoveredStateLevel.level}/28 · {getDifficultyLabel(hoveredStateLevel.difficulty, lang)} ·{' '}
                       {t.districtsLabel(hoveredStateLevel.officialDistrictCount)}
                     </div>
@@ -339,7 +345,7 @@ export function TitleScreen({
             </div>
 
             {/* Bottom Map Strip */}
-            <div className="relative z-10 px-4 py-3 bg-slate-950/75 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+            <div className="relative z-10 px-4 py-3 bg-slate-950/75 border-t border-indigo-400/20 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-200">
               <span>{t.quickHowTo}</span>
               <button
                 type="button"
@@ -353,62 +359,67 @@ export function TitleScreen({
           </section>
 
           {/* Right Game Setup & Play Console */}
-          <section className="lg:col-span-5 bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-sm dark:shadow-xl flex flex-col justify-between gap-5">
-            {/* Game Title Crest */}
-            <div className="space-y-2">
-              <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">
-                {t.heroKicker}
+          <section className="lg:col-span-5 min-w-0 bg-white/95 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/80 rounded-2xl overflow-hidden shadow-xl flex flex-col justify-between">
+            {/* Vibrant Tricolor-inspired Top Accent Bar */}
+            <div className="h-1.5 w-full bg-gradient-to-r from-amber-400 via-sky-400 to-emerald-400" />
+
+            <div className="p-4 sm:p-6 flex-1 flex flex-col justify-between gap-4 sm:gap-5 min-w-0">
+              {/* Game Title Crest */}
+              <div className="space-y-1.5 sm:space-y-2 min-w-0">
+                <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+                  {t.heroKicker}
+                </div>
+                <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight bg-gradient-to-r from-amber-600 via-orange-600 to-rose-600 dark:from-amber-300 dark:via-orange-300 dark:to-sky-300 bg-clip-text text-transparent leading-[1.28] py-0.5">
+                  {t.heroTitle}
+                </h1>
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {t.heroDesc}
+                </p>
               </div>
-              <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
-                {t.heroTitle}
-              </h1>
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                {t.heroDesc}
-              </p>
-            </div>
 
-            {/* Colorful Team Palette + Mode & Teams Controls */}
-            <div className="space-y-4">
-              <ColorPickerRow
-                selectedColor={save.playerColor}
-                lang={lang}
-                onSelectColor={onSelectColor}
-              />
+              {/* Colorful Team Palette + Mode & Teams Controls */}
+              <div className="space-y-4 min-w-0">
+                <ColorPickerRow
+                  selectedColor={save.playerColor}
+                  lang={lang}
+                  onSelectColor={onSelectColor}
+                />
 
-              <ModeAndTeamsPicker
-                save={save}
-                lang={lang}
-                onSelectMode={onSelectMode}
-                onSelectRivals={onSelectRivals}
-              />
-            </div>
+                <ModeAndTeamsPicker
+                  save={save}
+                  lang={lang}
+                  onSelectMode={onSelectMode}
+                  onSelectRivals={onSelectRivals}
+                />
+              </div>
 
-            {/* Primary Play Action + Map / Install */}
-            <div className="space-y-3 pt-1">
-              <button
-                type="button"
-                onClick={onPlayCurrent}
-                className="w-full min-h-[50px] inline-flex items-center justify-center gap-2.5 px-6 py-3.5 text-base font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl shadow-md shadow-amber-500/20 transition-colors cursor-pointer"
-              >
-                <Play className="w-5 h-5 fill-slate-950 shrink-0" />
-                <span className="truncate">
-                  {conqueredCount > 0
-                    ? t.continueLevel(targetLevel.level, targetStateName)
-                    : t.startLevel(targetLevel.level, targetStateName)}
-                </span>
-              </button>
-
-              <div className="flex flex-wrap items-center gap-2.5">
+              {/* Primary Play Action + Map / Install */}
+              <div className="space-y-3 pt-1 min-w-0">
                 <button
                   type="button"
-                  onClick={onOpenCampaign}
-                  className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  onClick={onPlayCurrent}
+                  className="w-full min-w-0 min-h-[50px] inline-flex items-center justify-center gap-2.5 px-5 py-3 text-sm sm:text-base font-bold text-slate-950 bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 rounded-xl shadow-lg shadow-amber-500/25 transition-all cursor-pointer"
                 >
-                  <Map className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                  <span>{t.allStatesBtn}</span>
+                  <Play className="w-5 h-5 fill-slate-950 shrink-0" />
+                  <span className="truncate">
+                    {conqueredCount > 0
+                      ? t.continueLevel(targetLevel.level, targetStateName)
+                      : t.startLevel(targetLevel.level, targetStateName)}
+                  </span>
                 </button>
 
-                <PWAInstallButton lang={lang} />
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={onOpenCampaign}
+                    className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-sky-800 dark:text-sky-200 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800/70 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Map className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                    <span>{t.allStatesBtn}</span>
+                  </button>
+
+                  <PWAInstallButton lang={lang} />
+                </div>
               </div>
             </div>
           </section>
@@ -417,11 +428,16 @@ export function TitleScreen({
 
       {/* Clean Rules Modal (opened via top help button) */}
       {showRulesModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/75 dark:bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowRulesModal(false);
+          }}
+          className="fixed inset-0 z-50 bg-slate-950/75 dark:bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+        >
           <div className="w-full max-w-md bg-white dark:bg-[#0F172A] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl p-5 sm:p-6 space-y-5">
             <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2">
-                <HelpCircle className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                <HelpCircle className="w-5 h-5 text-sky-600 dark:text-sky-400" />
                 <h2 className="font-display text-lg font-bold">{t.rulesTitle}</h2>
               </div>
               <button
@@ -444,7 +460,7 @@ export function TitleScreen({
                 </p>
               </div>
               <div className="pb-3 border-b border-slate-200 dark:border-slate-800">
-                <div className="font-semibold text-amber-700 dark:text-amber-300">
+                <div className="font-semibold text-sky-700 dark:text-sky-300">
                   {t.rule2Title}
                 </div>
                 <p className="text-slate-600 dark:text-slate-400 text-xs mt-1 leading-relaxed">
@@ -452,7 +468,7 @@ export function TitleScreen({
                 </p>
               </div>
               <div>
-                <div className="font-semibold text-amber-700 dark:text-amber-300">
+                <div className="font-semibold text-emerald-700 dark:text-emerald-300">
                   {t.rule3Title}
                 </div>
                 <p className="text-slate-600 dark:text-slate-400 text-xs mt-1 leading-relaxed">

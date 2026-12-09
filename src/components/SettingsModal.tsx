@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   Languages,
   Moon,
   Music,
@@ -10,7 +11,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Lang, UI_TEXT } from '../i18n/translations';
 import { AppSettings, FontScale, ThemeMode } from '../types/game';
 
@@ -36,6 +37,14 @@ export function SettingsModal({
   const t = UI_TEXT[lang];
   const [confirmReset, setConfirmReset] = useState(false);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   const fontScales: { id: FontScale; label: string }[] = [
     { id: 'small', label: t.fontSmall },
     { id: 'normal', label: t.fontNormal },
@@ -48,12 +57,26 @@ export function SettingsModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/75 dark:bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-slate-950/75 dark:bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+    >
       <div className="w-full max-w-md max-h-[90vh] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Settings className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t.backBtn}
+              className="h-9 inline-flex items-center gap-1 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <span>{t.backBtn}</span>
+            </button>
+            <Settings className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 hidden sm:inline" />
             <h2 className="font-display text-base sm:text-lg font-bold truncate">
               {t.settingsTitle}
             </h2>

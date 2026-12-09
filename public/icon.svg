@@ -1,10 +1,73 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#0F172A"/>
-  <rect x="20" y="20" width="472" height="472" rx="82" fill="none" stroke="#F59E0B" stroke-opacity="0.35" stroke-width="6"/>
-  <!-- Outer Shield -->
-  <path d="M256 78 L404 134 V246 C404 342 338 408 256 438 C174 408 108 342 108 246 V134 Z" fill="#1E293B" stroke="#F59E0B" stroke-width="14" stroke-linejoin="round"/>
-  <!-- Inner Saffron Crest -->
-  <path d="M256 116 L366 158 V242 C366 314 316 368 256 394 C196 368 146 314 146 242 V158 Z" fill="#D97706"/>
-  <!-- Strategic Conquest Star / Crown -->
-  <path d="M256 164 L278 214 L332 218 L290 254 L304 306 L256 278 L208 306 L222 254 L180 218 L234 214 Z" fill="#FEF3C7"/>
+  <!-- Royal Strategy Shield Base -->
+  <path
+    d="M 256 32 L 448 104 V 248 C 448 368 352 448 256 480 C 160 448 64 368 64 248 V 104 Z"
+    fill="#0F172A"
+    stroke="#FBBF24"
+    stroke-width="19"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M 256 60 L 420 121.6 V 248 C 420 348 336 417.6 256 448 C 176 417.6 92 348 92 248 V 121.6 Z"
+    fill="none"
+    stroke="#38BDF8"
+    stroke-opacity="0.28"
+    stroke-width="8"
+  />
+
+  <!-- Saffron Strategy Crown (Top) -->
+  <path
+    d="M 124 172 L 188 112 L 256 156 L 324 112 L 388 172 L 376 212 H 136 Z"
+    fill="#FF9933"
+    stroke="#FDE68A"
+    stroke-width="7"
+    stroke-linejoin="round"
+  />
+
+  <!-- Crisp White Central Arena Band -->
+  <path
+    d="M 120 220 H 392 V 292 H 120 Z"
+    fill="#FFFFFF"
+  />
+
+  <!-- India Green Shield Base -->
+  <path
+    d="M 124 300 H 388 C 372 364 316 409.6 256 432 C 196 409.6 140 364 124 300 Z"
+    fill="#138808"
+    stroke="#86EFAC"
+    stroke-opacity="0.45"
+    stroke-width="7"
+    stroke-linejoin="round"
+  />
+
+  <!-- Tactical Strategy Hub Connector Lines -->
+  <g stroke-linecap="round">
+    <line x1="148" y1="256" x2="364" y2="256" stroke="#0F172A" stroke-width="22" />
+    <line x1="256" y1="152" x2="256" y2="372" stroke="#0F172A" stroke-width="22" />
+    <line x1="148" y1="256" x2="364" y2="256" stroke="#F59E0B" stroke-width="11" />
+    <line x1="256" y1="152" x2="256" y2="372" stroke="#F59E0B" stroke-width="11" />
+  </g>
+
+  <!-- Connected Hub Pins -->
+  <circle cx="148" cy="256" r="21" fill="#FACC15" stroke="#0F172A" stroke-width="10" />
+  <circle cx="364" cy="256" r="21" fill="#FACC15" stroke="#0F172A" stroke-width="10" />
+  <circle cx="256" cy="148" r="18" fill="#FACC15" stroke="#0F172A" stroke-width="10" />
+  <circle cx="256" cy="372" r="19" fill="#FACC15" stroke="#0F172A" stroke-width="10" />
+
+  <!-- Central Ashoka Chakra Command Core -->
+  <circle cx="256" cy="256" r="57" fill="#FFFFFF" stroke="#0F172A" stroke-width="12" />
+  <g transform="translate(256, 256)" stroke="#000080" fill="none">
+    <circle r="42" stroke-width="9" />
+    <circle r="9" fill="#000080" stroke="none" />
+    <g stroke-width="5.5" stroke-linecap="round">
+      <line x1="0" y1="-39" x2="0" y2="39" />
+      <line x1="-39" y1="0" x2="39" y2="0" />
+      <line x1="-27.6" y1="-27.6" x2="27.6" y2="27.6" />
+      <line x1="-27.6" y1="27.6" x2="27.6" y2="-27.6" />
+      <line x1="-14.9" y1="-36" x2="14.9" y2="36" />
+      <line x1="-36" y1="-14.9" x2="36" y2="14.9" />
+      <line x1="-36" y1="14.9" x2="36" y2="-14.9" />
+      <line x1="-14.9" y1="36" x2="14.9" y2="-36" />
+    </g>
+  </g>
 </svg>

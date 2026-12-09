@@ -22,8 +22,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: './',
-          name: 'ഇന്ത്യൻ · Indian Strategy',
-          short_name: 'ഇന്ത്യൻ',
+          name: 'ഇന്ത്യൻ സ്റ്റേറ്റ്സ് · Indian States',
+          short_name: 'Indian States',
           description:
             '28 ഇന്ത്യൻ സംസ്ഥാനങ്ങളിലും ജില്ലകളിലും തന്ത്രപരമായി മുന്നേറുന്ന ക്ലാസിക് സ്ട്രാറ്റജി ഗെയിം.',
           theme_color: '#0F172A',

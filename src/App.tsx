@@ -445,6 +445,13 @@ export default function App() {
     });
   }, [commitActiveBattleTime]);
 
+  const handleBackToHome = useCallback(() => {
+    commitActiveBattleTime();
+    simRef.current = null;
+    setShowCampaignModal(false);
+    setPhase('TITLE');
+  }, [commitActiveBattleTime]);
+
   const handleNextLevel = useCallback(() => {
     const nextIdx = currentLevel.level;
     if (nextIdx < STATE_LEVELS.length) {
@@ -501,6 +508,7 @@ export default function App() {
             playerColor={save.playerColor}
             difficultyMode={activeSimMode}
             rivalCount={activeSimRivals}
+            onBackToHome={handleBackToHome}
             onTogglePause={handleTogglePause}
             onRestart={() => startLevel(currentLevel, save.playerColor, activeSimMode, activeSimRivals)}
             onOpenCampaign={() => {
@@ -570,6 +578,7 @@ export default function App() {
           onAdvanceRound={handleAdvanceRound}
           onRetry={() => startLevel(currentLevel, save.playerColor, activeSimMode, activeSimRivals)}
           onResume={() => setPhase('PLAYING')}
+          onBackToHome={handleBackToHome}
           onOpenCampaign={() => setShowCampaignModal(true)}
           onOpenProfiles={() => setProfileModalTab('accounts')}
           onOpenLeaderboard={() => setProfileModalTab('leaderboard')}
@@ -579,18 +588,12 @@ export default function App() {
       {showCampaignModal && (
         <CampaignMapModal
           save={save}
-          activeProfileName={activeProfile.name}
           lang={lang}
           currentSlug={currentLevel.slug}
           onSelectLevel={(lvl) => startLevel(lvl)}
-          onSelectColor={handleSelectColor}
-          onSelectMode={handleSelectMode}
-          onSelectRivals={handleSelectRivals}
           onToggleUnlockAll={() =>
             updateActiveSave((prev) => ({ ...prev, unlockAll: !prev.unlockAll }))
           }
-          onOpenSettings={() => setShowSettingsModal(true)}
-          onOpenProfiles={() => setProfileModalTab('accounts')}
           onClose={() => setShowCampaignModal(false)}
         />
       )}

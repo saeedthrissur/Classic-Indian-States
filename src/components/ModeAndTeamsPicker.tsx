@@ -13,6 +13,15 @@ interface ModeAndTeamsPickerProps {
 const MODES: DifficultyMode[] = ['beginner', 'easy', 'medium', 'hard'];
 const RIVAL_COUNTS: (1 | 2 | 3 | 4 | 5 | 6)[] = [1, 2, 3, 4, 5, 6];
 
+const MODE_ACTIVE_CLASSES: Record<DifficultyMode, string> = {
+  beginner:
+    'bg-emerald-500 text-white border-emerald-600 dark:border-emerald-400 shadow-xs',
+  easy: 'bg-sky-500 text-white border-sky-600 dark:border-sky-400 shadow-xs',
+  medium:
+    'bg-amber-400 text-slate-950 border-amber-500 dark:border-amber-300 shadow-xs',
+  hard: 'bg-rose-500 text-white border-rose-600 dark:border-rose-400 shadow-xs',
+};
+
 export function ModeAndTeamsPicker({
   save,
   lang,
@@ -28,7 +37,7 @@ export function ModeAndTeamsPicker({
       {/* Difficulty Mode Selector (Beginner / Easy / Medium / Hard) */}
       <div className="space-y-1.5">
         <div className="text-xs font-medium text-slate-700 dark:text-slate-300">{t.modeTitle}</div>
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
           {MODES.map((mode) => {
             const active = save.selectedMode === mode;
             return (
@@ -36,9 +45,9 @@ export function ModeAndTeamsPicker({
                 key={mode}
                 type="button"
                 onClick={() => onSelectMode(mode)}
-                className={`min-h-[38px] px-2 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap truncate ${
+                className={`min-h-[38px] min-w-0 px-2 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap truncate ${
                   active
-                    ? 'bg-amber-400 text-slate-950 border-amber-500 dark:border-amber-300'
+                    ? MODE_ACTIVE_CLASSES[mode]
                     : 'bg-slate-100 text-slate-700 border-slate-200 hover:border-slate-400 hover:text-slate-950 dark:bg-slate-900/90 dark:text-slate-300 dark:border-slate-700 dark:hover:border-slate-500 dark:hover:text-white'
                 }`}
               >
@@ -51,7 +60,7 @@ export function ModeAndTeamsPicker({
 
       {/* Team Count / Rival Progression Selector (2 Teams .. 7 Teams) */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-medium text-slate-700 dark:text-slate-300">{t.teamsTitle}</span>
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
             {t.teamsLabel(save.selectedRivals)} · {t.rivalsCountLabel(save.selectedRivals)}
@@ -69,7 +78,7 @@ export function ModeAndTeamsPicker({
                 type="button"
                 disabled={!unlocked}
                 onClick={() => unlocked && onSelectRivals(rc)}
-                className={`min-h-[40px] px-2 py-1 rounded-md border text-center transition-colors flex flex-col items-center justify-center ${
+                className={`min-h-[40px] min-w-0 px-1.5 sm:px-2 py-1 rounded-md border text-center transition-colors flex flex-col items-center justify-center ${
                   active
                     ? 'bg-amber-50 text-amber-900 border-amber-500 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-400 font-semibold cursor-pointer'
                     : unlocked

@@ -1,52 +1,33 @@
-import { Check, Lock, Maximize2, Minus, Plus, Settings, Trophy, Unlock, Users, X } from 'lucide-react';
+import { ArrowLeft, Check, Lock, Maximize2, Minus, Plus, Trophy, Unlock, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { STATE_BY_SLUG, STATE_LEVELS, UNION_TERRITORIES } from '../data/campaignLevels';
 import { FACTION_PALETTES } from '../data/factions';
 import { loadIndiaOverviewMap } from '../engine/mapLoader';
 import {
   getDifficultyLabel,
+  getModeLabel,
   getRegionDisplayName,
   getStateDisplayName,
   Lang,
   UI_TEXT,
 } from '../i18n/translations';
-import {
-  CampaignSave,
-  DifficultyMode,
-  FactionColorId,
-  IndiaOverviewRegion,
-  StateLevelConfig,
-} from '../types/game';
-import { ColorPickerRow } from './ColorPickerRow';
-import { ModeAndTeamsPicker } from './ModeAndTeamsPicker';
+import { CampaignSave, IndiaOverviewRegion, StateLevelConfig } from '../types/game';
 
 interface CampaignMapModalProps {
   save: CampaignSave;
-  activeProfileName: string;
   lang: Lang;
   currentSlug: string;
   onSelectLevel: (level: StateLevelConfig) => void;
-  onSelectColor: (color: FactionColorId) => void;
-  onSelectMode: (mode: DifficultyMode) => void;
-  onSelectRivals: (rivals: 1 | 2 | 3 | 4 | 5 | 6) => void;
   onToggleUnlockAll: () => void;
-  onOpenSettings: () => void;
-  onOpenProfiles: () => void;
   onClose: () => void;
 }
 
 export function CampaignMapModal({
   save,
-  activeProfileName,
   lang,
   currentSlug,
   onSelectLevel,
-  onSelectColor,
-  onSelectMode,
-  onSelectRivals,
   onToggleUnlockAll,
-  onOpenSettings,
-  onOpenProfiles,
   onClose,
 }: CampaignMapModalProps) {
   const [regions, setRegions] = useState<IndiaOverviewRegion[]>([]);
@@ -55,6 +36,7 @@ export function CampaignMapModal({
 
   const t = UI_TEXT[lang];
   const pal = FACTION_PALETTES[save.playerColor];
+  const modeLabel = getModeLabel(save.selectedMode, lang);
 
   useEffect(() => {
     let active = true;
@@ -65,6 +47,14 @@ export function CampaignMapModal({
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const roundProg = save.progress[save.selectedMode][save.selectedRivals];
   const completedSet = new Set(roundProg.completedSlugs);
@@ -84,42 +74,47 @@ export function CampaignMapModal({
     : null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/75 dark:bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-2 sm:p-6">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-slate-950/75 dark:bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-2 sm:p-6"
+    >
       <div className="w-full max-w-6xl h-[92vh] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-2xl flex flex-col overflow-hidden">
-        {/* Modal Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <h2 className="font-display text-base sm:text-xl font-bold whitespace-nowrap truncate">
+        {/* Clean Header with explicit Back Button */}
+        <div className="px-3.5 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-9 inline-flex items-center gap-1.5 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors whitespace-nowrap cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>{t.backBtn}</span>
+            </button>
+
+            <h2 className="font-display text-sm sm:text-xl font-bold whitespace-nowrap truncate">
               {t.campaignTitle}
             </h2>
-            <span className="text-slate-300 dark:text-slate-600 hidden sm:inline" aria-hidden="true">
+
+            <span className="text-slate-300 dark:text-slate-600 hidden md:inline" aria-hidden="true">
               ·
             </span>
-            <span className="text-xs font-mono tabular-nums text-amber-700 dark:text-amber-400 whitespace-nowrap font-sans">
+            <span className="text-xs font-mono tabular-nums text-amber-700 dark:text-amber-400 whitespace-nowrap font-sans hidden sm:inline">
               {t.conqueredProgress(completedSet.size)}
             </span>
             {allConquered && (
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                 <Trophy className="w-3.5 h-3.5" />
-                {t.akhandAchieved}
+                <span className="hidden md:inline">{t.akhandAchieved}</span>
               </span>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenProfiles}
-              className="h-9 inline-flex items-center gap-1.5 px-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
-              title={t.switchAccountBtn}
-            >
-              <span
-                className="w-3.5 h-3.5 rounded-full border border-white shrink-0"
-                style={{ backgroundColor: pal.swatchHex }}
-              />
-              <span className="max-w-[90px] truncate">{activeProfileName}</span>
-              <Users className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-            </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs text-slate-500 dark:text-slate-400 hidden lg:inline whitespace-nowrap">
+              {modeLabel} · {t.teamsLabel(save.selectedRivals)}
+            </span>
 
             <button
               type="button"
@@ -141,18 +136,9 @@ export function CampaignMapModal({
 
             <button
               type="button"
-              onClick={onOpenSettings}
-              aria-label={t.settingsBtn}
-              title={t.settingsBtn}
-              className="w-9 h-9 inline-flex items-center justify-center text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors cursor-pointer"
-            >
-              <Settings className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-            </button>
-
-            <button
-              type="button"
               onClick={onClose}
               aria-label={t.close}
+              title={t.close}
               className="w-9 h-9 inline-flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -163,7 +149,7 @@ export function CampaignMapModal({
         {/* Body: Left Interactive India SVG + Right 28-State List */}
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
           {/* Left: Full India Map (28 States + 8 Union Territories) */}
-          <div className="lg:col-span-7 relative bg-[#111C31] border-b lg:border-b-0 lg:border-r border-slate-800 flex items-center justify-center p-2 sm:p-4 min-h-[290px] overflow-auto">
+          <div className="lg:col-span-7 min-w-0 relative bg-[#111C31] border-b lg:border-b-0 lg:border-r border-slate-800 flex items-center justify-center p-2 sm:p-4 min-h-[260px] overflow-auto">
             {regions.length > 0 ? (
               <svg
                 viewBox="0 0 760 820"
@@ -183,12 +169,21 @@ export function CampaignMapModal({
                   </pattern>
                 </defs>
 
-                {regions.map((reg) => {
+                {regions.map((reg, idx) => {
                   const lvl = reg.slug ? STATE_BY_SLUG[reg.slug] : undefined;
                   const conquered = lvl ? completedSet.has(lvl.slug) : false;
                   const unlocked = lvl ? isUnlocked(lvl) : false;
                   const isCurrent = lvl?.slug === currentSlug;
                   const isHov = hoveredName === reg.name;
+
+                  const jewelFills = [
+                    ['#0284C7', '#38BDF8'],
+                    ['#059669', '#34D399'],
+                    ['#7C3AED', '#A78BFA'],
+                    ['#0D9488', '#2DD4BF'],
+                    ['#4F46E5', '#818CF8'],
+                  ];
+                  const [jFill, jStroke] = jewelFills[idx % jewelFills.length];
 
                   const dPath = reg.rings
                     .map(
@@ -199,24 +194,30 @@ export function CampaignMapModal({
                     )
                     .join(' ');
 
-                  let fill = '#1E293B';
-                  let stroke = '#475569';
+                  let fill = jFill;
+                  let stroke = jStroke;
+                  let fillOpacity = 0.85;
 
                   if (reg.isUT) {
                     fill = 'url(#utHatch)';
-                    stroke = isHov ? '#38BDF8' : '#33658A';
+                    stroke = isHov ? '#67E8F9' : '#38BDF8';
+                    fillOpacity = 0.92;
                   } else if (conquered) {
-                    fill = isHov ? '#F59E0B' : '#D97706';
-                    stroke = '#FDE68A';
+                    fill = pal.swatchHex;
+                    stroke = '#FFFFFF';
+                    fillOpacity = 1;
                   } else if (isCurrent) {
-                    fill = isHov ? '#3B82F6' : '#2563EB';
-                    stroke = '#93C5FD';
+                    fill = isHov ? '#FBBF24' : '#F59E0B';
+                    stroke = '#FEF08A';
+                    fillOpacity = 0.96;
                   } else if (unlocked) {
-                    fill = isHov ? '#475569' : '#334155';
-                    stroke = '#94A3B8';
+                    fill = jFill;
+                    stroke = isHov ? '#FFFFFF' : jStroke;
+                    fillOpacity = isHov ? 1 : 0.88;
                   } else {
-                    fill = isHov ? '#273449' : '#1E293B';
-                    stroke = '#334155';
+                    fill = jFill;
+                    stroke = jStroke;
+                    fillOpacity = isHov ? 0.68 : 0.45;
                   }
 
                   return (
@@ -224,8 +225,9 @@ export function CampaignMapModal({
                       key={reg.name}
                       d={dPath}
                       fill={fill}
+                      fillOpacity={fillOpacity}
                       stroke={stroke}
-                      strokeWidth={isHov || isCurrent ? 1.8 : 1}
+                      strokeWidth={isHov || isCurrent ? 1.9 : 1.1}
                       className={unlocked && !reg.isUT ? 'cursor-pointer transition-colors duration-150' : ''}
                       onMouseEnter={() => setHoveredName(reg.name)}
                       onMouseLeave={() => setHoveredName(null)}
@@ -325,46 +327,36 @@ export function CampaignMapModal({
             </div>
 
             {/* Map Legend */}
-            <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-slate-300 bg-slate-950/85 border border-slate-800 rounded-md px-3 py-2">
+            <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-slate-200 bg-slate-950/85 border border-slate-800 rounded-md px-3 py-2">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-xs bg-amber-600 border border-amber-200 inline-block" />
+                <span
+                  className="w-3 h-3 rounded-xs border border-white inline-block"
+                  style={{ backgroundColor: pal.swatchHex }}
+                />
                 {t.legendConquered}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-xs bg-blue-600 border border-blue-300 inline-block" />
+                <span className="w-3 h-3 rounded-xs bg-amber-500 border border-amber-200 inline-block" />
                 {t.legendActive}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-xs bg-slate-700 border border-slate-400 inline-block" />
+                <span className="w-3 h-3 rounded-xs bg-sky-600 border border-sky-300 inline-block" />
                 {t.legendUnlocked}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-xs bg-[#1E3A4C] border border-sky-400/70 inline-block" />
+                <span className="w-3 h-3 rounded-xs bg-[#164E63] border border-sky-400/80 inline-block" />
                 {t.legendUT}
               </span>
             </div>
           </div>
 
-          {/* Right: Scrollable 28-State Progression List */}
-          <div className="lg:col-span-5 overflow-y-auto p-3 sm:p-4 space-y-2.5 bg-slate-50 dark:bg-slate-950/60">
-            <div className="pb-3 border-b border-slate-200 dark:border-slate-800 space-y-3">
-              <ColorPickerRow
-                selectedColor={save.playerColor}
-                lang={lang}
-                onSelectColor={onSelectColor}
-              />
-              <ModeAndTeamsPicker
-                save={save}
-                lang={lang}
-                compact
-                onSelectMode={onSelectMode}
-                onSelectRivals={onSelectRivals}
-              />
-            </div>
-
-            <div className="text-xs text-slate-500 dark:text-slate-400 pb-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <span>{t.listHeaderLeft}</span>
-              <span>{t.listHeaderRight}</span>
+          {/* Right: Clean Scrollable 28-State Progression List ONLY */}
+          <div className="lg:col-span-5 min-w-0 overflow-y-auto p-3 sm:p-4 space-y-2.5 bg-slate-50 dark:bg-slate-950/60">
+            <div className="text-xs text-slate-500 dark:text-slate-400 pb-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">{t.listHeaderLeft}</span>
+              <span>
+                {modeLabel} · {t.teamsLabel(save.selectedRivals)}
+              </span>
             </div>
 
             {STATE_LEVELS.map((lvl) => {

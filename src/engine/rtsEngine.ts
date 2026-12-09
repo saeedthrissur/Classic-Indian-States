@@ -57,6 +57,12 @@ export const MODE_TUNING: Record<DifficultyMode, ModeTuning> = {
   },
 };
 
+export interface AdaptiveMemory {
+  recentDispatchTimes: number[];
+  multiWaveEma: number;
+  recentlySpentNodes: Record<string, number>;
+}
+
 export interface BattleSimulation {
   level: StateLevelConfig;
   mapData: StateMapData;
@@ -72,141 +78,17 @@ export interface BattleSimulation {
   troopsSent: number;
   captures: number;
   aiTimers: Record<AiFactionId, number>;
+  adaptive: AdaptiveMemory;
   surgeRemainingSec: number;
   surgeCooldownSec: number;
   speedMultiplier: 1 | 2;
   outcome: 'PLAYING' | 'WON' | 'LOST';
+  awaitingStartPick: boolean;
   aiEliminatedNotified: boolean;
   nextId: number;
 }
 
 const ALL_AI_IDS: AiFactionId[] = ['ai1', 'ai2', 'ai3', 'ai4', 'ai5', 'ai6'];
-
-function pickStartingAssignments(
-  rawNodes: StateMapData['nodes'],
-  playerDesired: number,
-  aiDesiredTotal: number,
-  aiFactions: AiFactionId[]
-): { playerIdx: number[]; aiByFaction: Record<AiFactionId, number[]> } {
-  const n = rawNodes.length;
-  const aiByFaction: Record<AiFactionId, number[]> = {
-    ai1: [],
-    ai2: [],
-    ai3: [],
-    ai4: [],
-    ai5: [],
-    ai6: [],
-  };
-  if (n <= 1) return { playerIdx: [0], aiByFaction };
-
-  // Pick player's primary stronghold on the western/southern flank
-  let bestP = 0;
-  let bestA1 = n - 1;
-  let maxDist = -1;
-
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      const d = Math.hypot(rawNodes[i].x - rawNodes[j].x, rawNodes[i].y - rawNodes[j].y);
-      if (d > maxDist) {
-        maxDist = d;
-        bestP = i;
-        bestA1 = j;
-      }
-    }
-  }
-
-  if (rawNodes[bestP].x > rawNodes[bestA1].x + 80) {
-    const tmp = bestP;
-    bestP = bestA1;
-    bestA1 = tmp;
-  }
-
-  const playerIdx = [bestP];
-  const taken = new Set<number>([bestP]);
-
-  // Seed 1 primary stronghold for each active AI faction using farthest-point spacing
-  const aiSeeds: number[] = [bestA1];
-  taken.add(bestA1);
-  aiByFaction[aiFactions[0]].push(bestA1);
-
-  for (let f = 1; f < aiFactions.length; f++) {
-    let pick = -1;
-    let bestMinD = -1;
-    for (let i = 0; i < n; i++) {
-      if (taken.has(i)) continue;
-      const allUsed = [...playerIdx, ...aiSeeds];
-      const minD = Math.min(
-        ...allUsed.map((u) => Math.hypot(rawNodes[i].x - rawNodes[u].x, rawNodes[i].y - rawNodes[u].y))
-      );
-      if (minD > bestMinD) {
-        bestMinD = minD;
-        pick = i;
-      }
-    }
-    if (pick !== -1) {
-      taken.add(pick);
-      aiSeeds.push(pick);
-      aiByFaction[aiFactions[f]].push(pick);
-    }
-  }
-
-  // Reserve neutral nodes where map size allows so expansion stays tactical
-  const reserveNeutral = Math.max(0, Math.min(n - taken.size, Math.floor(n * 0.3)));
-  const maxTotalOwned = Math.max(taken.size, n - reserveNeutral);
-
-  const playerTarget = Math.min(
-    playerDesired,
-    Math.max(1, Math.floor((maxTotalOwned - aiSeeds.length) / 2))
-  );
-
-  while (playerIdx.length < playerTarget && taken.size < maxTotalOwned) {
-    let pick = -1;
-    let bestScore = -Infinity;
-    for (let i = 0; i < n; i++) {
-      if (taken.has(i)) continue;
-      const distToP = Math.hypot(rawNodes[i].x - rawNodes[bestP].x, rawNodes[i].y - rawNodes[bestP].y);
-      const minDistAI = Math.min(
-        ...aiSeeds.map((a) => Math.hypot(rawNodes[i].x - rawNodes[a].x, rawNodes[i].y - rawNodes[a].y))
-      );
-      const score = minDistAI - distToP * 0.7;
-      if (score > bestScore) {
-        bestScore = score;
-        pick = i;
-      }
-    }
-    if (pick === -1) break;
-    playerIdx.push(pick);
-    taken.add(pick);
-  }
-
-  // Distribute remaining AI starting nodes round-robin across active AI factions
-  const desiredAi = Math.max(aiFactions.length, aiDesiredTotal);
-  let totalAssignedAI = aiSeeds.length;
-  let rr = 0;
-  while (totalAssignedAI < desiredAi && taken.size < maxTotalOwned) {
-    const fId = aiFactions[rr % aiFactions.length];
-    const seedIdx = aiByFaction[fId][0] ?? bestA1;
-    let pick = -1;
-    let bestScore = -Infinity;
-    for (let i = 0; i < n; i++) {
-      if (taken.has(i)) continue;
-      const distToP = Math.hypot(rawNodes[i].x - rawNodes[bestP].x, rawNodes[i].y - rawNodes[bestP].y);
-      const distToOwn = Math.hypot(rawNodes[i].x - rawNodes[seedIdx].x, rawNodes[i].y - rawNodes[seedIdx].y);
-      const score = distToP * 0.65 - distToOwn * 0.85;
-      if (score > bestScore) {
-        bestScore = score;
-        pick = i;
-      }
-    }
-    if (pick === -1) break;
-    taken.add(pick);
-    aiByFaction[fId].push(pick);
-    totalAssignedAI++;
-    rr++;
-  }
-
-  return { playerIdx, aiByFaction };
-}
 
 export function createBattleSimulation(
   mapData: StateMapData,
@@ -221,56 +103,31 @@ export function createBattleSimulation(
   const aiColors = assignRivalColors(playerColor);
   const tuning = MODE_TUNING[difficultyMode];
 
-  const { playerIdx, aiByFaction } = pickStartingAssignments(
-    mapData.nodes,
-    level.playerStartNodes,
-    Math.max(clampedRivals, level.aiStartNodes),
-    activeAiFactions
-  );
-  const pSet = new Set(playerIdx);
   const [minNeu, maxNeu] = level.neutralTroopsRange;
-  const aiStart = Math.max(5, Math.round(level.aiStartTroops * tuning.aiTroopMult));
-  const playerStart = level.playerStartTroops + tuning.playerBonusTroops;
 
+  // All districts begin open until the player taps their chosen starting district
   const nodes: TerritoryNode[] = mapData.nodes.map((raw, idx) => {
-    let owner: Faction = 'neutral';
-    let troops =
+    const troops =
       minNeu +
       Math.round((Math.sin(idx * 12.9898 + level.level * 7.13) * 0.5 + 0.5) * (maxNeu - minNeu));
-    let isCapital = false;
-
-    if (pSet.has(idx)) {
-      owner = 'player';
-      troops = playerStart;
-      isCapital = idx === playerIdx[0];
-    } else {
-      for (const fId of activeAiFactions) {
-        if (aiByFaction[fId].includes(idx)) {
-          owner = fId;
-          troops = aiStart;
-          isCapital = idx === aiByFaction[fId][0];
-          break;
-        }
-      }
-    }
 
     return {
       ...raw,
-      owner,
+      owner: 'neutral',
       troops,
       troopFrac: 0,
       cap: 65,
-      prodRate: isCapital ? 1.3 : 1.0,
-      isCapital,
+      prodRate: 1.0,
+      isCapital: false,
     };
   });
 
   const baseThink = level.aiThinkIntervalSec * tuning.aiThinkMult;
   const aiTimers: Record<AiFactionId, number> = {
-    ai1: baseThink * 0.55,
-    ai2: baseThink * 0.85,
+    ai1: baseThink * 0.65,
+    ai2: baseThink * 0.9,
     ai3: baseThink * 1.15,
-    ai4: baseThink * 0.7,
+    ai4: baseThink * 0.75,
     ai5: baseThink * 1.0,
     ai6: baseThink * 1.3,
   };
@@ -290,13 +147,88 @@ export function createBattleSimulation(
     troopsSent: 0,
     captures: 0,
     aiTimers,
+    adaptive: {
+      recentDispatchTimes: [],
+      multiWaveEma: 0,
+      recentlySpentNodes: {},
+    },
     surgeRemainingSec: 0,
     surgeCooldownSec: 0,
     speedMultiplier: 1,
     outcome: 'PLAYING',
+    awaitingStartPick: true,
     aiEliminatedNotified: false,
     nextId: 1,
   };
+}
+
+export function claimStartingDistrict(sim: BattleSimulation, playerNodeId: string): boolean {
+  if (!sim.awaitingStartPick || sim.outcome !== 'PLAYING') return false;
+  const pIdx = sim.nodes.findIndex((n) => n.id === playerNodeId);
+  if (pIdx === -1) return false;
+
+  const tuning = MODE_TUNING[sim.difficultyMode];
+  const playerStart = sim.level.playerStartTroops + tuning.playerBonusTroops;
+  const aiStart = Math.max(5, Math.round(sim.level.aiStartTroops * tuning.aiTroopMult));
+
+  // Player starts with 1 hub right where they tapped
+  const playerNode = sim.nodes[pIdx];
+  playerNode.owner = 'player';
+  playerNode.troops = playerStart;
+  playerNode.troopFrac = 0;
+  playerNode.isCapital = true;
+  playerNode.prodRate = 1.3;
+
+  // Each active rival starts with 1 hub spaced as far as possible from the player and each other
+  const taken = new Set<number>([pIdx]);
+  const usedCoords = [{ x: playerNode.x, y: playerNode.y }];
+
+  for (const fId of sim.activeAiFactions) {
+    let pick = -1;
+    let bestMinD = -1;
+    for (let i = 0; i < sim.nodes.length; i++) {
+      if (taken.has(i)) continue;
+      const cand = sim.nodes[i];
+      const minD = Math.min(...usedCoords.map((u) => Math.hypot(cand.x - u.x, cand.y - u.y)));
+      if (minD > bestMinD) {
+        bestMinD = minD;
+        pick = i;
+      }
+    }
+    if (pick !== -1) {
+      taken.add(pick);
+      const aiNode = sim.nodes[pick];
+      aiNode.owner = fId;
+      aiNode.troops = aiStart;
+      aiNode.troopFrac = 0;
+      aiNode.isCapital = true;
+      aiNode.prodRate = 1.3;
+      usedCoords.push({ x: aiNode.x, y: aiNode.y });
+    }
+  }
+
+  sim.awaitingStartPick = false;
+
+  // Ensure rivals react reasonably early after the player picks a starting district
+  sim.activeAiFactions.forEach((fId, idx) => {
+    sim.aiTimers[fId] = Math.min(sim.aiTimers[fId], 2.0 + idx * 0.45);
+  });
+
+  soundFX.playDispatch(1);
+
+  const pHex = FACTION_PALETTES[sim.playerColor].squad;
+  sim.pulses.push({
+    id: `p-${sim.nextId++}`,
+    x: playerNode.x,
+    y: playerNode.y,
+    color: pHex,
+    age: 0,
+    duration: 1.6,
+    maxRadius: playerNode.radius + 36,
+    label: 'YOU_START',
+  });
+
+  return true;
 }
 
 export function triggerSurge(sim: BattleSimulation): boolean {
@@ -368,9 +300,39 @@ export function dispatchTroops(
 
   if (totalLaunched > 0 && issuer === 'player') {
     sim.troopsSent += totalLaunched;
+    // Record player behavior telemetry so AI can adapt to fast tempo, multi-hub sweeps & newly spent hubs
+    const cutoff = sim.elapsedSec - 14;
+    sim.adaptive.recentDispatchTimes = sim.adaptive.recentDispatchTimes.filter((ts) => ts >= cutoff);
+    sim.adaptive.recentDispatchTimes.push(sim.elapsedSec);
+
+    const isMulti = fromIds.filter((id) => id !== toId).length >= 2 ? 1 : 0;
+    sim.adaptive.multiWaveEma = sim.adaptive.multiWaveEma * 0.72 + isMulti * 0.28;
+
+    for (const fromId of fromIds) {
+      if (fromId !== toId) {
+        sim.adaptive.recentlySpentNodes[fromId] = sim.elapsedSec;
+      }
+    }
+
     soundFX.playDispatch(fromIds.length);
   }
   return totalLaunched;
+}
+
+const ADAPT_WEIGHT: Record<DifficultyMode, number> = {
+  beginner: 0.15,
+  easy: 0.38,
+  medium: 0.75,
+  hard: 1.0,
+};
+
+function getAdaptiveSignal(sim: BattleSimulation) {
+  const cutoff = sim.elapsedSec - 14;
+  const recentCount = sim.adaptive.recentDispatchTimes.filter((ts) => ts >= cutoff).length;
+  const tempoSignal = Math.min(1, recentCount / 7);
+  const skillSignal = Math.min(1, tempoSignal * 0.55 + sim.adaptive.multiWaveEma * 0.55);
+  const adaptFactor = ADAPT_WEIGHT[sim.difficultyMode] * (0.35 + 0.65 * skillSignal);
+  return { tempoSignal, skillSignal, adaptFactor };
 }
 
 function stepAIForFaction(sim: BattleSimulation, aiId: AiFactionId) {
@@ -378,14 +340,29 @@ function stepAIForFaction(sim: BattleSimulation, aiId: AiFactionId) {
   if (aiNodes.length === 0) return;
 
   const tuning = MODE_TUNING[sim.difficultyMode];
-  const multiChance = Math.min(0.95, sim.level.aiMultiStrikeChance * tuning.aiMultiMult);
+  const { adaptFactor } = getAdaptiveSignal(sim);
+  const multiChance = Math.min(
+    0.96,
+    sim.level.aiMultiStrikeChance * tuning.aiMultiMult +
+      adaptFactor * sim.adaptive.multiWaveEma * 0.42
+  );
+  const byId = new Map(sim.nodes.map((n) => [n.id, n]));
+  const playerCount = sim.nodes.filter((n) => n.owner === 'player').length;
+  const playerLeading = playerCount / Math.max(1, sim.nodes.length) >= 0.4;
 
+  // A hub is ready if it meets aiMinReserve, OR if it has >= 8 units and can already claim an open neighbor
   const readySources = aiNodes
-    .filter((n) => n.troops >= sim.level.aiMinReserve)
+    .filter((n) => {
+      if (n.troops >= sim.level.aiMinReserve) return true;
+      if (n.troops < 8) return false;
+      const send = Math.floor(n.troops * 0.5);
+      return n.neighbors.some((nbId) => {
+        const nb = byId.get(nbId);
+        return nb && nb.owner === 'neutral' && send > nb.troops;
+      });
+    })
     .sort((a, b) => b.troops - a.troops);
   if (readySources.length === 0) return;
-
-  const byId = new Map(sim.nodes.map((n) => [n.id, n]));
 
   const incomingHostile = new Map<string, number>();
   for (const sq of sim.squads) {
@@ -396,6 +373,7 @@ function stepAIForFaction(sim: BattleSimulation, aiId: AiFactionId) {
 
   const primary = readySources[0];
   const neighborSet = new Set(primary.neighbors);
+  const isPrimaryNearCap = primary.troops >= primary.cap - 5;
 
   interface TargetScore {
     node: TerritoryNode;
@@ -414,8 +392,18 @@ function stepAIForFaction(sim: BattleSimulation, aiId: AiFactionId) {
         const nb = byId.get(nbId);
         return nb && nb.owner !== aiId && nb.owner !== 'neutral';
       });
-      if (threat > target.troops * 0.6 || (borderEnemy && target.troops < 18 && primary.troops > 28)) {
-        const urgency = threat > 0 ? 45 + threat : 18;
+      const borderOpen = target.neighbors.some((nbId) => {
+        const nb = byId.get(nbId);
+        return nb && nb.owner !== aiId;
+      });
+
+      if (
+        (threat > target.troops * 0.6 && target.troops < 85) ||
+        (borderEnemy && target.troops < 18 && primary.troops > 28) ||
+        (isPrimaryNearCap && borderOpen && target.troops < 80)
+      ) {
+        const threatBoost = threat > 0 ? Math.round(adaptFactor * 16) : 0;
+        const urgency = (threat > 0 ? 45 + threat + threatBoost : borderEnemy ? 20 : 12);
         candidates.push({
           node: target,
           score: urgency - dist * 0.08 + (isNeighbor ? 12 : 0),
@@ -425,10 +413,15 @@ function stepAIForFaction(sim: BattleSimulation, aiId: AiFactionId) {
     }
 
     const effectiveAttack = Math.floor(primary.troops * 0.5);
-    const canMulti = readySources.length >= 2 && Math.random() < multiChance;
-    const combinedAttack = canMulti
-      ? effectiveAttack + Math.floor(readySources[1].troops * 0.5)
-      : effectiveAttack;
+    const allowCoordinated = readySources.length >= 2 && (isPrimaryNearCap || Math.random() < multiChance);
+    let combinedAttack = effectiveAttack;
+    if (allowCoordinated) {
+      for (let i = 1; i < readySources.length && i < 4; i++) {
+        if (Math.hypot(readySources[i].x - target.x, readySources[i].y - target.y) < 460) {
+          combinedAttack += Math.floor(readySources[i].troops * 0.5);
+        }
+      }
+    }
 
     if (combinedAttack <= target.troops + 1) continue;
 
@@ -447,10 +440,17 @@ function stepAIForFaction(sim: BattleSimulation, aiId: AiFactionId) {
           : sim.level.difficulty === 'Hard'
           ? 26
           : 18) + tuning.aggroBonus;
-      const playerBias = target.owner === 'player' ? 4 : 0;
+      const playerBias =
+        target.owner === 'player' ? 4 + (playerLeading ? Math.round(adaptFactor * 12) : 0) : 0;
+      const spentAge =
+        target.owner === 'player' && sim.adaptive.recentlySpentNodes[target.id] !== undefined
+          ? sim.elapsedSec - sim.adaptive.recentlySpentNodes[target.id]
+          : 99;
+      const counterPunchBonus = spentAge < 4.5 ? Math.round(adaptFactor * 18) : 0;
       score =
         baseAggro +
         playerBias +
+        counterPunchBonus +
         (combinedAttack - target.troops) * 1.1 -
         dist * 0.075 +
         (isNeighbor ? 16 : 0) +
@@ -460,19 +460,38 @@ function stepAIForFaction(sim: BattleSimulation, aiId: AiFactionId) {
     candidates.push({ node: target, score });
   }
 
+  // Anti-stalemate safeguard: if primary is maxed near cap and all standard checks returned empty,
+  // either feed an allied border hub or probe the weakest hostile/open target so matches never freeze.
+  if (candidates.length === 0 && primary.troops >= primary.cap - 3) {
+    const nonOwned = sim.nodes
+      .filter((n) => n.owner !== aiId)
+      .sort((a, b) => {
+        const aCost = a.troops + Math.hypot(a.x - primary.x, a.y - primary.y) * 0.05;
+        const bCost = b.troops + Math.hypot(b.x - primary.x, b.y - primary.y) * 0.05;
+        return aCost - bCost;
+      });
+    if (nonOwned.length > 0) {
+      candidates.push({ node: nonOwned[0], score: 1 });
+    }
+  }
+
   if (candidates.length === 0) return;
   candidates.sort((a, b) => b.score - a.score);
   const chosen = candidates[0].node;
 
   const launchIds: string[] = [primary.id];
-  if (chosen.owner !== aiId && readySources.length >= 2 && Math.random() < multiChance) {
+  if (
+    chosen.owner !== aiId &&
+    readySources.length >= 2 &&
+    (isPrimaryNearCap || Math.random() < multiChance)
+  ) {
     const needed = chosen.troops + 6;
     let accum = Math.floor(primary.troops * 0.5);
-    for (let i = 1; i < readySources.length && launchIds.length < 3; i++) {
+    for (let i = 1; i < readySources.length && launchIds.length < 4; i++) {
       const aux = readySources[i];
       if (aux.id === chosen.id) continue;
       const d = Math.hypot(aux.x - chosen.x, aux.y - chosen.y);
-      if (d < 420 && (accum < needed || chosen.owner !== 'neutral')) {
+      if (d < 460 && (accum < needed || chosen.owner !== 'neutral')) {
         launchIds.push(aux.id);
         accum += Math.floor(aux.troops * 0.5);
       }
@@ -483,7 +502,7 @@ function stepAIForFaction(sim: BattleSimulation, aiId: AiFactionId) {
 }
 
 export function stepBattleSimulation(sim: BattleSimulation, rawDtSec: number) {
-  if (sim.outcome !== 'PLAYING') return sim.outcome;
+  if (sim.outcome !== 'PLAYING' || sim.awaitingStartPick) return sim.outcome;
 
   const dt = Math.min(0.05, rawDtSec) * sim.speedMultiplier;
   sim.elapsedSec += dt;
@@ -597,12 +616,17 @@ export function stepBattleSimulation(sim: BattleSimulation, rawDtSec: number) {
     .map((p) => ({ ...p, age: p.age + dt }))
     .filter((p) => p.age < p.duration);
 
-  // 4. Independent AI decision loops for each active rival faction
+  // 4. Independent AI decision loops for each active rival faction (adapts cadence to player tempo)
+  const { tempoSignal, adaptFactor } = getAdaptiveSignal(sim);
+  const cadenceAdapt = 1 - 0.22 * adaptFactor * tempoSignal;
   for (const aiId of sim.activeAiFactions) {
     sim.aiTimers[aiId] -= dt;
     if (sim.aiTimers[aiId] <= 0) {
       sim.aiTimers[aiId] =
-        sim.level.aiThinkIntervalSec * tuning.aiThinkMult * (0.85 + Math.random() * 0.3);
+        sim.level.aiThinkIntervalSec *
+        tuning.aiThinkMult *
+        cadenceAdapt *
+        (0.85 + Math.random() * 0.3);
       stepAIForFaction(sim, aiId);
     }
   }

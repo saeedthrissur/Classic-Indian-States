@@ -1,8 +1,9 @@
 import { Gauge, Layers, Maximize2, Minus, Plus, Sparkles, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { getPaletteForOwner } from '../data/factions';
+import { FACTION_PALETTES, getPaletteForOwner } from '../data/factions';
 import {
   BattleSimulation,
+  claimStartingDistrict,
   dispatchTroops,
   getBattleStats,
   stepBattleSimulation,
@@ -10,7 +11,7 @@ import {
 } from '../engine/rtsEngine';
 import { Lang, UI_TEXT } from '../i18n/translations';
 import { DistrictPoly, GamePhase, GameStats, Point2D, TerritoryNode } from '../types/game';
-import { pointInRing } from '../utils/topojson';
+import { pointInPolygon } from '../utils/topojson';
 
 interface GameCanvasProps {
   simRef: React.MutableRefObject<BattleSimulation | null>;
@@ -91,6 +92,7 @@ export function GameCanvas({ simRef, phase, lang, onStatsTick, onOutcome }: Game
   const [zoomDisplay, setZoomDisplay] = useState(1);
   const [surgeUI, setSurgeUI] = useState({ active: 0, cooldown: 0 });
   const [aiClearedBanner, setAiClearedBanner] = useState(false);
+  const [awaitingStartPick, setAwaitingStartPick] = useState(true);
   const [allBasesSelected, setAllBasesSelected] = useState(false);
 
   // Reset zoom/pan cleanly whenever a new level loads
@@ -99,6 +101,7 @@ export function GameCanvas({ simRef, phase, lang, onStatsTick, onOutcome }: Game
     setZoomDisplay(1);
     selectedIdsRef.current = [];
     setAllBasesSelected(false);
+    setAwaitingStartPick(Boolean(simRef.current?.awaitingStartPick));
   }, [simRef.current?.level.slug]);
 
   useEffect(() => {
@@ -195,6 +198,7 @@ export function GameCanvas({ simRef, phase, lang, onStatsTick, onOutcome }: Game
             cooldown: sim.surgeCooldownSec,
           });
           setAiClearedBanner(sim.aiEliminatedNotified && sim.outcome === 'PLAYING');
+          setAwaitingStartPick(sim.awaitingStartPick);
           setAllBasesSelected(selectedIdsRef.current.length > 1);
           if (sim.speedMultiplier !== speed) {
             setSpeed(sim.speedMultiplier);
@@ -253,9 +257,7 @@ export function GameCanvas({ simRef, phase, lang, onStatsTick, onOutcome }: Game
     const sim = simRef.current;
     if (!sim) return null;
     for (const poly of sim.mapData.districtPolys) {
-      for (const ring of poly.rings) {
-        if (pointInRing(pt, ring)) return poly;
-      }
+      if (pointInPolygon(pt, poly.rings)) return poly;
     }
     return null;
   };
@@ -359,8 +361,17 @@ export function GameCanvas({ simRef, phase, lang, onStatsTick, onOutcome }: Game
     if (phase !== 'PLAYING' || !simRef.current) return;
 
     const pt = clientToMap(e.clientX, e.clientY);
-    const hitExtra = e.pointerType === 'touch' ? 24 : 16;
+    const hitExtra = e.pointerType === 'touch' ? 26 : 18;
     const hitNode = findNodeAt(pt, hitExtra);
+
+    // Let player tap ANY district on the map to choose their starting hub
+    if (simRef.current.awaitingStartPick) {
+      if (hitNode && claimStartingDistrict(simRef.current, hitNode.id)) {
+        setAwaitingStartPick(false);
+        onStatsTick(getBattleStats(simRef.current));
+      }
+      return;
+    }
 
     // Click-then-click fallback if player already had friendly node(s) selected
     if (selectedIdsRef.current.length > 0 && hitNode && hitNode.owner !== 'player') {
@@ -536,116 +547,137 @@ export function GameCanvas({ simRef, phase, lang, onStatsTick, onOutcome }: Game
         </div>
       )}
 
+      {/* Tap-any-district-to-start Banner */}
+      {awaitingStartPick && phase === 'PLAYING' && (
+        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 bg-slate-950/95 border-2 border-amber-400/80 rounded-xl px-4 py-2 text-xs sm:text-sm text-white font-semibold shadow-2xl flex items-center gap-2.5 max-w-[92vw]">
+          <span
+            className="w-3.5 h-3.5 rounded-full border-2 border-white shrink-0"
+            style={{
+              backgroundColor:
+                FACTION_PALETTES[simRef.current?.playerColor ?? 'amber'].swatchHex,
+            }}
+          />
+          <span className="truncate">{t.pickStartPrompt}</span>
+        </div>
+      )}
+
       {/* Rival teams cleared reminder */}
-      {aiClearedBanner && (
+      {aiClearedBanner && !awaitingStartPick && (
         <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 bg-slate-950/90 border border-amber-500/40 rounded-md px-3.5 py-1.5 text-xs text-amber-300 font-medium shadow-md flex items-center gap-2 whitespace-nowrap max-w-[92vw] truncate">
           <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
           <span className="truncate">{t.rivalEliminated}</span>
         </div>
       )}
 
-      {/* Bottom-left Thumb-Friendly Map Zoom Controls */}
-      <div className="absolute bottom-4 left-4 flex items-center gap-1.5 z-10 bg-slate-950/90 border border-slate-700/80 rounded-lg p-1 shadow-lg">
-        <button
-          type="button"
-          onClick={() => applyZoomFactor(1 / 1.35)}
-          disabled={zoomDisplay <= MIN_ZOOM}
-          aria-label="Zoom Out"
-          title="Zoom Out"
-          className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-md text-slate-200 hover:bg-slate-800 disabled:opacity-35 transition-colors cursor-pointer"
-        >
-          <Minus className="w-5 h-5" />
-        </button>
+      {/* Bottom Responsive Controls Bar (prevents zoom/tactical overlap on narrow phones) */}
+      <div className="pointer-events-none absolute bottom-3 inset-x-3 sm:bottom-4 sm:inset-x-4 flex items-center justify-between gap-2 z-10">
+        {/* Bottom-left Map Zoom Controls */}
+        <div className="pointer-events-auto flex items-center gap-1 bg-slate-950/90 border border-slate-700/80 rounded-lg p-1 shadow-lg shrink-0">
+          <button
+            type="button"
+            onClick={() => applyZoomFactor(1 / 1.35)}
+            disabled={zoomDisplay <= MIN_ZOOM}
+            aria-label="Zoom Out"
+            title="Zoom Out"
+            className="w-9 h-9 inline-flex items-center justify-center rounded-md text-slate-200 hover:bg-slate-800 disabled:opacity-35 transition-colors cursor-pointer"
+          >
+            <Minus className="w-4 h-4 sm:w-5 sm:h-5" />
+          </button>
 
-        <button
-          type="button"
-          onClick={resetZoom}
-          disabled={zoomDisplay <= MIN_ZOOM}
-          aria-label="Reset Map View"
-          title="Reset Zoom"
-          className="h-10 sm:h-9 px-2 inline-flex items-center justify-center gap-1 rounded-md text-xs font-mono tabular-nums text-slate-300 hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer"
-        >
-          <Maximize2 className="w-4 h-4 text-amber-400" />
-          <span>{Math.round(zoomDisplay * 100)}%</span>
-        </button>
+          <button
+            type="button"
+            onClick={resetZoom}
+            disabled={zoomDisplay <= MIN_ZOOM}
+            aria-label="Reset Map View"
+            title="Reset Zoom"
+            className="h-9 px-1.5 sm:px-2 inline-flex items-center justify-center gap-1 rounded-md text-xs font-mono tabular-nums text-slate-300 hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer"
+          >
+            <Maximize2 className="w-4 h-4 text-amber-400" />
+            <span className="hidden sm:inline">{Math.round(zoomDisplay * 100)}%</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => applyZoomFactor(1.35)}
-          disabled={zoomDisplay >= MAX_ZOOM}
-          aria-label="Zoom In"
-          title="Zoom In"
-          className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-md text-slate-200 hover:bg-slate-800 disabled:opacity-35 transition-colors cursor-pointer"
-        >
-          <Plus className="w-5 h-5" />
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => applyZoomFactor(1.35)}
+            disabled={zoomDisplay >= MAX_ZOOM}
+            aria-label="Zoom In"
+            title="Zoom In"
+            className="w-9 h-9 inline-flex items-center justify-center rounded-md text-slate-200 hover:bg-slate-800 disabled:opacity-35 transition-colors cursor-pointer"
+          >
+            <Plus className="w-4 h-4 sm:w-5 sm:h-5" />
+          </button>
+        </div>
 
-      {/* Bottom-right Thumb-Friendly Tactical Controls */}
-      <div className="absolute bottom-4 right-4 flex items-center gap-1.5 sm:gap-2 z-10">
-        <button
-          type="button"
-          onClick={() => {
-            const sim = simRef.current;
-            if (!sim || phase !== 'PLAYING') return;
-            const playerIds = sim.nodes.filter((n) => n.owner === 'player').map((n) => n.id);
-            if (playerIds.length === 0) return;
-            if (selectedIdsRef.current.length === playerIds.length) {
-              selectedIdsRef.current = [];
-              setAllBasesSelected(false);
-            } else {
-              selectedIdsRef.current = playerIds;
-              setAllBasesSelected(true);
-            }
-          }}
-          disabled={phase !== 'PLAYING'}
-          className={`min-h-[44px] sm:min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-            allBasesSelected
-              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/70'
-              : 'bg-slate-950/90 text-slate-200 border-slate-700 hover:bg-slate-900'
-          }`}
-          title={t.allBasesBtn}
-        >
-          <Layers className="w-4 h-4" />
-          <span className="hidden xs:inline sm:inline">{t.allBasesBtn}</span>
-        </button>
+        {/* Bottom-right Tactical Controls */}
+        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              const sim = simRef.current;
+              if (!sim || phase !== 'PLAYING' || sim.awaitingStartPick) return;
+              const playerIds = sim.nodes.filter((n) => n.owner === 'player').map((n) => n.id);
+              if (playerIds.length === 0) return;
+              if (selectedIdsRef.current.length === playerIds.length) {
+                selectedIdsRef.current = [];
+                setAllBasesSelected(false);
+              } else {
+                selectedIdsRef.current = playerIds;
+                setAllBasesSelected(true);
+              }
+            }}
+            disabled={phase !== 'PLAYING' || awaitingStartPick}
+            className={`h-11 sm:h-10 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${
+              allBasesSelected
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/70'
+                : 'bg-slate-950/90 text-slate-200 border-slate-700 hover:bg-slate-900'
+            }`}
+            title={t.allBasesBtn}
+          >
+            <Layers className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">{t.allBasesBtn}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))}
-          className={`min-h-[44px] sm:min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-mono font-semibold rounded-lg border transition-colors cursor-pointer ${
-            speed === 2
-              ? 'bg-amber-500/20 text-amber-300 border-amber-500/60'
-              : 'bg-slate-950/90 text-slate-200 border-slate-700 hover:bg-slate-900'
-          }`}
-          title="Toggle Game Speed (1x / 2x)"
-        >
-          <Gauge className="w-4 h-4 sm:w-5 sm:h-5" />
-          <span>{speed}x</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))}
+            className={`h-11 sm:h-10 inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-mono font-semibold rounded-lg border transition-colors cursor-pointer ${
+              speed === 2
+                ? 'bg-amber-500/20 text-amber-300 border-amber-500/60'
+                : 'bg-slate-950/90 text-slate-200 border-slate-700 hover:bg-slate-900'
+            }`}
+            title="Toggle Game Speed (1x / 2x)"
+          >
+            <Gauge className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+            <span>{speed}x</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => simRef.current && triggerSurge(simRef.current)}
-          disabled={phase !== 'PLAYING' || surgeUI.cooldown > 0 || surgeUI.active > 0}
-          className={`min-h-[44px] sm:min-h-[40px] inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-            surgeUI.active > 0
-              ? 'bg-amber-500 text-slate-950 border-amber-400'
-              : surgeUI.cooldown > 0
-              ? 'bg-slate-950/90 text-slate-500 border-slate-800 cursor-not-allowed'
-              : 'bg-slate-950/90 text-amber-400 border-amber-500/50 hover:bg-amber-500/15'
-          }`}
-          title="Boost movement speed +50% and unit growth +40% for 5 seconds (Space)"
-        >
-          <Zap className="w-4 h-4 sm:w-5 sm:h-5" />
-          {surgeUI.active > 0 ? (
-            <span className="font-mono tabular-nums">{surgeUI.active.toFixed(1)}s</span>
-          ) : surgeUI.cooldown > 0 ? (
-            <span className="font-mono tabular-nums">{Math.ceil(surgeUI.cooldown)}s</span>
-          ) : (
-            <span>{t.surge}</span>
-          )}
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (simRef.current && !simRef.current.awaitingStartPick) {
+                triggerSurge(simRef.current);
+              }
+            }}
+            disabled={phase !== 'PLAYING' || awaitingStartPick || surgeUI.cooldown > 0 || surgeUI.active > 0}
+            className={`h-11 sm:h-10 inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
+              surgeUI.active > 0
+                ? 'bg-amber-500 text-slate-950 border-amber-400'
+                : surgeUI.cooldown > 0
+                ? 'bg-slate-950/90 text-slate-500 border-slate-800 cursor-not-allowed'
+                : 'bg-slate-950/90 text-amber-400 border-amber-500/50 hover:bg-amber-500/15'
+            }`}
+            title="Boost movement speed +50% and unit growth +40% for 5 seconds (Space)"
+          >
+            <Zap className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+            {surgeUI.active > 0 ? (
+              <span className="font-mono tabular-nums">{surgeUI.active.toFixed(1)}s</span>
+            ) : surgeUI.cooldown > 0 ? (
+              <span className="font-mono tabular-nums">{Math.ceil(surgeUI.cooldown)}s</span>
+            ) : (
+              <span>{t.surge}</span>
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -726,13 +758,8 @@ function drawBattlefield(
   const nodeScale = getVisualNodeScale(cssW, view.zoom);
   const squadScale = (cssW < 640 ? 1.45 : 1.15) / Math.pow(view.zoom, 0.35);
 
-  // 2. Render District Polygons with Faction Shading
-  for (const poly of sim.mapData.districtPolys) {
-    const ownerNode = nodeById.get(poly.sectorId);
-    const owner = ownerNode ? ownerNode.owner : 'neutral';
-    const palette = getPaletteForOwner(owner, sim.playerColor, sim.aiColors);
-    const isHovered = hoveredDist?.id === poly.id;
-
+  // 2A. Render District Polygon Fills cleanly (even-odd handles enclaves & subdivided sectors)
+  const buildPolyPath = (poly: DistrictPoly) => {
     ctx.beginPath();
     for (const ring of poly.rings) {
       if (ring.length === 0) continue;
@@ -742,12 +769,46 @@ function drawBattlefield(
       }
       ctx.closePath();
     }
+  };
 
+  for (const poly of sim.mapData.districtPolys) {
+    const ownerNode = nodeById.get(poly.sectorId);
+    const owner = ownerNode ? ownerNode.owner : 'neutral';
+    const palette = getPaletteForOwner(owner, sim.playerColor, sim.aiColors);
+    const isHovered = hoveredDist?.id === poly.id;
+
+    buildPolyPath(poly);
     ctx.fillStyle = isHovered ? palette.polyHover : palette.polyFill;
-    ctx.fill();
-    ctx.strokeStyle = palette.polyBorder;
-    ctx.lineWidth = 1.35 / scale;
-    ctx.stroke();
+    ctx.fill('evenodd');
+  }
+
+  // 2B. Render Crisp District Borders in priority order (Neutral -> AI -> Player) so active borders are never erased
+  const borderBuckets: { neutral: DistrictPoly[]; ai: DistrictPoly[]; player: DistrictPoly[] } = {
+    neutral: [],
+    ai: [],
+    player: [],
+  };
+  for (const poly of sim.mapData.districtPolys) {
+    const ownerNode = nodeById.get(poly.sectorId);
+    const owner = ownerNode ? ownerNode.owner : 'neutral';
+    if (owner === 'player') borderBuckets.player.push(poly);
+    else if (owner === 'neutral') borderBuckets.neutral.push(poly);
+    else borderBuckets.ai.push(poly);
+  }
+
+  ctx.lineJoin = 'round';
+  for (const bucket of [borderBuckets.neutral, borderBuckets.ai, borderBuckets.player]) {
+    for (const poly of bucket) {
+      const ownerNode = nodeById.get(poly.sectorId);
+      const owner = ownerNode ? ownerNode.owner : 'neutral';
+      const palette = getPaletteForOwner(owner, sim.playerColor, sim.aiColors);
+      const isHovered = hoveredDist?.id === poly.id;
+
+      buildPolyPath(poly);
+      ctx.strokeStyle = isHovered ? '#FFFFFF' : palette.polyBorder;
+      ctx.lineWidth = (owner === 'player' ? 1.85 : owner === 'neutral' ? 1.25 : 1.55) / scale;
+      ctx.stroke();
+    }
   }
 
   // 3. Strategic corridor lines between neighboring territory nodes
@@ -825,7 +886,13 @@ function drawBattlefield(
 
     if (p.label) {
       const pulseText =
-        p.label === 'Captured' ? t.capturedPulse : p.label === 'Lost' ? t.lostPulse : p.label;
+        p.label === 'Captured'
+          ? t.capturedPulse
+          : p.label === 'Lost'
+          ? t.lostPulse
+          : p.label === 'YOU_START'
+          ? t.youStartPulse
+          : p.label;
       ctx.globalAlpha = alpha;
       ctx.font = `700 ${Math.round(13 * nodeScale)}px "JetBrains Mono", "Noto Sans Malayalam", monospace`;
       ctx.textAlign = 'center';
@@ -960,12 +1027,48 @@ function drawBattlefield(
 
     ctx.save();
 
+    // Soft glowing beacon around every selectable district while picking start hub
+    if (sim.awaitingStartPick) {
+      const playerSwatch = FACTION_PALETTES[sim.playerColor].swatchHex;
+      const pulse = 0.45 + 0.35 * Math.sin(timeSec * 3.8);
+      ctx.save();
+      ctx.strokeStyle = playerSwatch;
+      ctx.globalAlpha = pulse;
+      ctx.lineWidth = 2.4 * nodeScale;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, r + 6 * nodeScale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Crisp bright halo around all player hubs so you always spot yourself immediately
+    if (node.owner === 'player') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 2.5 * nodeScale;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, r + 5.5 * nodeScale, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Gentle welcoming ring during the first 3.5 seconds after picking start hub
+      if (sim.elapsedSec < 3.5) {
+        const wave = (timeSec * 1.4) % 1;
+        ctx.strokeStyle = palette.nodeRing;
+        ctx.globalAlpha = Math.max(0, 1 - wave);
+        ctx.lineWidth = 2.5 * nodeScale;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r + (6 + wave * 18) * nodeScale, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // Queued / selected outer glow ring
     if (isQueued) {
-      ctx.strokeStyle = palette.nodeRing;
-      ctx.lineWidth = 3.5 * nodeScale;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 3.8 * nodeScale;
       ctx.beginPath();
-      ctx.arc(node.x, node.y, r + 7 * nodeScale, 0, Math.PI * 2);
+      ctx.arc(node.x, node.y, r + 8.5 * nodeScale, 0, Math.PI * 2);
       ctx.stroke();
     }
 
